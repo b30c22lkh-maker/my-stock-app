@@ -16,13 +16,25 @@ import uuid
 from functools import wraps
 
 # ==================== 頁面設定 ====================
-st.set_page_config(
-    page_title="美股 & 港股 VCP 多源量化交易終端機",
-    page_icon="🏆",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
-st.title("🏆 美股 & 港股 VCP 實戰交易終端機 (Pro 旗艦版)")
+# ==================== 記憶選中股票 (session_state) ====================
+if "saved_symbol" not in st.session_state:
+    st.session_state["saved_symbol"] = ""
+
+selected_rows = table_event.selection.rows if (table_event and hasattr(table_event, "selection")) else []
+if selected_rows:
+    row_idx = next(iter(selected_rows))
+    if len(table_source) > row_idx:
+        st.session_state["saved_symbol"] = table_source.iloc[row_idx]["股票代號"]
+
+saved_sym = st.session_state["saved_symbol"]
+matched_rows = table_source[table_source["股票代號"] == saved_sym]
+if not matched_rows.empty:
+    active_row = matched_rows.head(1).squeeze()
+elif not table_source.empty:
+    active_row = table_source.head(1).squeeze()
+    st.session_state["saved_symbol"] = active_row["股票代號"]
+else:
+    active_row = df.head(1).squeeze()
 
 # ==================== 流量追蹤 (澳門時區 UTC+8) ====================
 @st.cache_resource
@@ -119,7 +131,7 @@ def get_latest_stmt_val(df: pd.DataFrame, row_keywords: list):
         return 0.0
     sorted_cols = sorted(df.columns, reverse=True)
     series = df.loc[matched[0], sorted_cols].dropna()
-    return safe_float(series.iloc[0]) if not series.empty else 0.0
+    return safe_float(series.head(1).squeeze()) if not series.empty else 0.0
 
 # ==================== 市場狀態與五大指數 ====================
 @st.cache_data(ttl=600, show_spinner=False)
