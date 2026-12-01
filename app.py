@@ -16,25 +16,13 @@ import uuid
 from functools import wraps
 
 # ==================== 頁面設定 ====================
-# ==================== 記憶選中股票 (session_state) ====================
-if "saved_symbol" not in st.session_state:
-    st.session_state["saved_symbol"] = ""
-
-selected_rows = table_event.selection.rows if (table_event and hasattr(table_event, "selection")) else []
-if selected_rows:
-    row_idx = next(iter(selected_rows))
-    if len(table_source) > row_idx:
-        st.session_state["saved_symbol"] = table_source.iloc[row_idx]["股票代號"]
-
-saved_sym = st.session_state["saved_symbol"]
-matched_rows = table_source[table_source["股票代號"] == saved_sym]
-if not matched_rows.empty:
-    active_row = matched_rows.head(1).squeeze()
-elif not table_source.empty:
-    active_row = table_source.head(1).squeeze()
-    st.session_state["saved_symbol"] = active_row["股票代號"]
-else:
-    active_row = df.head(1).squeeze()
+st.set_page_config(
+    page_title="美股 & 港股 VCP 多源量化交易終端機",
+    page_icon="🏆",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+st.title("🏆 美股 & 港股 VCP 實戰交易終端機 (Pro 旗艦版)")
 
 # ==================== 流量追蹤 (澳門時區 UTC+8) ====================
 @st.cache_resource
@@ -130,7 +118,7 @@ def get_latest_stmt_val(df: pd.DataFrame, row_keywords: list):
     if not matched:
         return 0.0
     sorted_cols = sorted(df.columns, reverse=True)
-    series = df.loc[matched[0], sorted_cols].dropna()
+    series = df.loc[matched, sorted_cols].dropna()
     return safe_float(series.head(1).squeeze()) if not series.empty else 0.0
 
 # ==================== 市場狀態與五大指數 ====================
@@ -176,14 +164,14 @@ def get_major_indices(hk_mode: bool):
             for label, kw, df in targets:
                 m = df[df["名称"].str.contains(kw, na=False)] if "名称" in df.columns else pd.DataFrame()
                 if not m.empty:
-                    r = m.iloc[0]
+                    r = m.head(1).squeeze()
                     curr = safe_float(r.get("最新价"))
                     diff = safe_float(r.get("涨跌额"))
                     pct = safe_float(r.get("涨跌幅"))
                     res.append((label, f"{curr:,.0f}", f"{diff:+.0f} ({pct:+.2f}%)"))
                 else:
                     res.append((label, "更新中", "0 (0.00%)"))
-            if len(res) == 5 and res[0][1] != "更新中":
+            if len(res) == 5 and "更新中" not in str(res):
                 return res
         except Exception:
             pass
@@ -227,7 +215,7 @@ def get_finnhub_consensus(symbol: str, fh_key: str):
         r2 = requests.get(f"{base}/stock/price-target?symbol={symbol}&token={fh_key}", timeout=4).json()
         rec_label = ""
         if isinstance(r1, list) and r1:
-            latest = r1
+            latest = next(iter(r1))
             sb = latest.get("strongBuy", 0)
             b = latest.get("buy", 0)
             h = latest.get("hold", 0)
@@ -751,18 +739,20 @@ if "saved_symbol" not in st.session_state:
     st.session_state["saved_symbol"] = ""
 
 selected_rows = table_event.selection.rows if (table_event and hasattr(table_event, "selection")) else []
-if selected_rows and len(table_source) > selected_rows:
-    st.session_state["saved_symbol"] = table_source.iloc[selected_rows]["股票代號"]
+if selected_rows:
+    row_idx = next(iter(selected_rows))
+    if len(table_source) > row_idx:
+        st.session_state["saved_symbol"] = table_source.iloc[row_idx]["股票代號"]
 
 saved_sym = st.session_state["saved_symbol"]
 matched_rows = table_source[table_source["股票代號"] == saved_sym]
 if not matched_rows.empty:
-    active_row = matched_rows.iloc
+    active_row = matched_rows.head(1).squeeze()
 elif not table_source.empty:
-    active_row = table_source.iloc
+    active_row = table_source.head(1).squeeze()
     st.session_state["saved_symbol"] = active_row["股票代號"]
 else:
-    active_row = df.iloc
+    active_row = df.head(1).squeeze()
 
 selected_symbol = active_row["股票代號"]
 p_buy = float(active_row["樞紐買點"])
