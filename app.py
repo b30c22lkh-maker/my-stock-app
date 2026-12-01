@@ -316,9 +316,10 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: st
     if (not is_hk and price < 15) or (is_hk and price < 1.0):
         return None
 
+    ticker_obj = yf.Ticker(symbol)
     info = {}
     try:
-        info = yf.Ticker(symbol).info or {}
+        info = ticker_obj.info or {}
     except Exception:
         pass
 
@@ -333,8 +334,7 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: st
 
     if (roe_val == 0 or pe_val == 0 or de_val == 0) and not is_hk:
         try:
-            t = yf.Ticker(symbol)
-            inc, bal = t.income_stmt, t.balance_sheet
+            inc, bal = ticker_obj.income_stmt, ticker_obj.balance_sheet
             eq = get_latest_stmt_val(bal, ["Stockholders Equity", "Total Equity"])
             if roe_val == 0 and eq > 0:
                 ni = get_latest_stmt_val(inc, ["Net Income"])
@@ -359,15 +359,18 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: st
             "sell": "🔴 賣出",
         }
         rec_str = rec_map.get(str(info.get("recommendationKey", "")).lower(), "⚪ 暫無評級")
-        if target_p == 0.0:
+
+    if target_p == 0.0:
         target_p = safe_float(info.get("targetMeanPrice"))
+
     if target_p == 0.0:
         try:
-            apt = yf.Ticker(symbol).analyst_price_targets
+            apt = ticker_obj.analyst_price_targets
             if isinstance(apt, dict):
                 target_p = safe_float(apt.get("mean") or apt.get("median"))
         except Exception:
             pass
+
     upside_pct = round(((target_p - price) / price) * 100, 1) if target_p > 0 else 0.0
 
     return {
