@@ -359,8 +359,15 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: st
             "sell": "🔴 賣出",
         }
         rec_str = rec_map.get(str(info.get("recommendationKey", "")).lower(), "⚪ 暫無評級")
-    if target_p == 0.0:
+        if target_p == 0.0:
         target_p = safe_float(info.get("targetMeanPrice"))
+    if target_p == 0.0:
+        try:
+            apt = yf.Ticker(symbol).analyst_price_targets
+            if isinstance(apt, dict):
+                target_p = safe_float(apt.get("mean") or apt.get("median"))
+        except Exception:
+            pass
     upside_pct = round(((target_p - price) / price) * 100, 1) if target_p > 0 else 0.0
 
     return {
