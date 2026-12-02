@@ -22,9 +22,9 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
-st.title("🏆 美股 & 港股 VCP 實戰交易終端機 (Pro 旗艦版)")
+st.title("🏆 美股 & 港股 VCP 實戰交易終端機（最終完整版）")
 
-# ==================== 流量追蹤 (澳門時區 UTC+8) ====================
+# ==================== 流量追蹤 ====================
 @st.cache_resource
 def get_traffic_tracker():
     return {"date": "", "daily_views": 0, "active_users": {}}
@@ -43,12 +43,9 @@ if "vid" not in st.session_state:
     tracker["daily_views"] += 1
 
 tracker["active_users"][st.session_state["vid"]] = now_ts
-tracker["active_users"] = {
-    k: v for k, v in tracker["active_users"].items() if now_ts - v <= 300
-}
-st.sidebar.info(
-    f"👁️ 今日瀏覽：{tracker['daily_views']} 次 ｜ 🟢 目前在線：{len(tracker['active_users'])} 人"
-)
+tracker["active_users"] = {k: v for k, v in tracker["active_users"].items() if now_ts - v <= 300}
+
+st.sidebar.info(f"👁️ 今日瀏覽：{tracker['daily_views']} 次 ｜ 🟢 目前在線：{len(tracker['active_users'])} 人")
 
 # ==================== 核心股票池 ====================
 US_CORE_CANDIDATES = [
@@ -105,23 +102,23 @@ def retry(times=2, delay=0.7):
 
 def safe_float(val, default=0.0):
     try:
-        if val is None or pd.isna(val):
+        if val is None or (isinstance(val, float) and np.isnan(val)):
             return default
         return float(val)
     except Exception:
         return default
 
-def get_latest_stmt_val(df: pd.DataFrame, row_keywords: list):
+def get_latest_stmt_val(df: pd.DataFrame, keywords: list):
     if df is None or df.empty:
         return 0.0
-    matched = [r for r in df.index if any(k in str(r) for k in row_keywords)]
+    matched = [r for r in df.index if any(k.lower() in str(r).lower() for k in keywords)]
     if not matched:
         return 0.0
-    sorted_cols = sorted(df.columns, reverse=True)
-    series = df.loc[matched, sorted_cols].dropna()
-    return safe_float(series.head(1).squeeze()) if not series.empty else 0.0
+    # 取最新一列（欄位通常由新到舊）
+    series = df.loc[matched[0]].dropna()
+    return safe_float(series.iloc[0]) if len(series) > 0 else 0.0
 
-# ==================== 市場狀態與五大指數 ====================
+# ==================== 市場狀態 ====================
 @st.cache_data(ttl=600, show_spinner=False)
 def get_market_regime(is_hk: bool):
     idx_3m_ret, vix_val, tnx_val = 0.0, 18.0, 4.2
@@ -147,7 +144,7 @@ def get_market_regime(is_hk: bool):
         pass
     return round(idx_3m_ret, 2), vix_val, tnx_val, idx_above_50, idx_above_200
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def get_major_indices(hk_mode: bool):
     if hk_mode:
         res = []
@@ -164,32 +161,23 @@ def get_major_indices(hk_mode: bool):
             for label, kw, df in targets:
                 m = df[df["名称"].str.contains(kw, na=False)] if "名称" in df.columns else pd.DataFrame()
                 if not m.empty:
-                    r = m.head(1).squeeze()
+                    r = m.iloc[0]
                     curr = safe_float(r.get("最新价"))
                     diff = safe_float(r.get("涨跌额"))
                     pct = safe_float(r.get("涨跌幅"))
                     res.append((label, f"{curr:,.0f}", f"{diff:+.0f} ({pct:+.2f}%)"))
                 else:
                     res.append((label, "更新中", "0 (0.00%)"))
-            if len(res) == 5 and "更新中" not in str(res):
+            if len(res) == 5 and res[0][1] != "更新中":
                 return res
         except Exception:
             pass
-        items = [
-            ("恒生指數", "^HSI"),
-            ("恒生科技(換算)", "3033.HK"),
-            ("國企指數", "^HSCE"),
-            ("上證綜指", "000001.SS"),
-            ("滬深300", "000300.SS"),
-        ]
+        items = [("恒生指數", "^HSI"), ("恒生科技(換算)", "3033.HK"), ("國企指數", "^HSCE"),
+                 ("上證綜指", "000001.SS"), ("滬深300", "000300.SS")]
     else:
-        items = [
-            ("標普500", "^GSPC"),
-            ("納斯達克100", "^NDX"),
-            ("道瓊工業", "^DJI"),
-            ("羅素2000", "^RUT"),
-            ("費城半導體", "^SOX"),
-        ]
+        items = [("標普500", "^GSPC"), ("納斯達克100", "^NDX"), ("道瓊工業", "^DJI"),
+                 ("羅素2000", "^RUT"), ("費城半導體", "^SOX")]
+
     res = []
     for name, sym in items:
         try:
@@ -203,19 +191,20 @@ def get_major_indices(hk_mode: bool):
         except Exception:
             res.append((name, "更新中", "0 (0.00%)"))
     return res
-# ==================== Finnhub 投行共識與新聞 ====================
+
+# ==================== Finnhub ====================
 @st.cache_data(ttl=3600, show_spinner=False)
 @retry(times=2)
 def get_finnhub_consensus(symbol: str, fh_key: str):
     if not fh_key or ".HK" in symbol:
         return "", 0.0
     try:
-        base = "https" + "://finnhub.io/api/v1"
+        base = "https://finnhub.io/api/v1"
         r1 = requests.get(f"{base}/stock/recommendation?symbol={symbol}&token={fh_key}", timeout=4).json()
         r2 = requests.get(f"{base}/stock/price-target?symbol={symbol}&token={fh_key}", timeout=4).json()
         rec_label = ""
         if isinstance(r1, list) and r1:
-            latest = next(iter(r1))
+            latest = r1[0]
             sb = latest.get("strongBuy", 0)
             b = latest.get("buy", 0)
             h = latest.get("hold", 0)
@@ -223,7 +212,7 @@ def get_finnhub_consensus(symbol: str, fh_key: str):
             ss = latest.get("strongSell", 0)
             tot = sb + b + h + s + ss
             if tot > 0:
-                score = (sb * 1 + b * 2 + h * 3 + s * 4 + ss * 5) / tot
+                score = (sb*1 + b*2 + h*3 + s*4 + ss*5) / tot
                 if score <= 1.8:
                     tag = "🟢 強力買入"
                 elif score <= 2.4:
@@ -243,18 +232,15 @@ def get_finnhub_news(symbol: str, fh_key: str):
     if not fh_key or ".HK" in symbol:
         return []
     try:
-        base = "https" + "://finnhub.io/api/v1"
+        base = "https://finnhub.io/api/v1"
         today = datetime.now().strftime("%Y-%m-%d")
         week_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
-        data = requests.get(
-            f"{base}/company-news?symbol={symbol}&from={week_ago}&to={today}&token={fh_key}",
-            timeout=5
-        ).json()
+        data = requests.get(f"{base}/company-news?symbol={symbol}&from={week_ago}&to={today}&token={fh_key}", timeout=5).json()
         return data[:3] if isinstance(data, list) else []
     except Exception:
         return []
 
-# ==================== 候選池擴充 ====================
+# ==================== 候選池 ====================
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_expanded_candidates(is_hk: bool, extra_tickers: list):
     if is_hk:
@@ -308,7 +294,8 @@ def get_expanded_candidates(is_hk: bool, extra_tickers: list):
     except Exception:
         pass
     return list(dict.fromkeys(extra_tickers + dark_horses + leaders + active_backup + US_CORE_CANDIDATES))[:180]
-# ==================== 單檔基本面與共識強化 ====================
+
+# ==================== 單檔 enrichment（強化目標價） ====================
 def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: str):
     if hist is None or len(hist) < 150:
         return None
@@ -316,10 +303,10 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: st
     if (not is_hk and price < 15) or (is_hk and price < 1.0):
         return None
 
-    ticker_obj = yf.Ticker(symbol)
+    ticker = yf.Ticker(symbol)
     info = {}
     try:
-        info = ticker_obj.info or {}
+        info = ticker.info or {}
     except Exception:
         pass
 
@@ -332,13 +319,16 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: st
     pe_val = round(safe_float(info.get("trailingPE")), 2)
     de_val = round(safe_float(info.get("debtToEquity")), 2)
 
+    # 補財報（只用最新一期）
     if (roe_val == 0 or pe_val == 0 or de_val == 0) and not is_hk:
         try:
-            inc, bal = ticker_obj.income_stmt, ticker_obj.balance_sheet
+            inc = ticker.income_stmt
+            bal = ticker.balance_sheet
             eq = get_latest_stmt_val(bal, ["Stockholders Equity", "Total Equity"])
             if roe_val == 0 and eq > 0:
                 ni = get_latest_stmt_val(inc, ["Net Income"])
-                roe_val = round((ni / eq) * 100, 2)
+                if ni != 0:
+                    roe_val = round((ni / eq) * 100, 2)
             if pe_val == 0:
                 eps = get_latest_stmt_val(inc, ["Diluted EPS", "Basic EPS"])
                 if eps > 0:
@@ -349,27 +339,32 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: st
         except Exception:
             pass
 
+    # ========== 強化目標價取得（多層 fallback） ==========
     rec_str, target_p = get_finnhub_consensus(symbol, fh_key)
-    if not rec_str:
-        rec_map = {
-            "strong_buy": "🟢 強力買入",
-            "buy": "🟢 買入",
-            "hold": "🟡 持有",
-            "underperform": "🟠 減持",
-            "sell": "🔴 賣出",
-        }
-        rec_str = rec_map.get(str(info.get("recommendationKey", "")).lower(), "⚪ 暫無評級")
 
-    if target_p == 0.0:
-        target_p = safe_float(info.get("targetMeanPrice"))
+    # 1. yfinance info
+    if target_p <= 0:
+        target_p = safe_float(info.get("targetMeanPrice") or info.get("targetMedianPrice") or info.get("targetHighPrice"))
 
-    if target_p == 0.0:
+    # 2. analyst_price_targets
+    if target_p <= 0:
         try:
-            apt = ticker_obj.analyst_price_targets
+            apt = ticker.analyst_price_targets
             if isinstance(apt, dict):
-                target_p = safe_float(apt.get("mean") or apt.get("median"))
+                target_p = safe_float(apt.get("mean") or apt.get("median") or apt.get("current"))
         except Exception:
             pass
+
+    # 3. 港股額外嘗試（有些港股 info 會有）
+    if target_p <= 0 and is_hk:
+        target_p = safe_float(info.get("targetMeanPrice") or info.get("targetMedianPrice"))
+
+    if not rec_str:
+        rec_map = {
+            "strong_buy": "🟢 強力買入", "buy": "🟢 買入", "hold": "🟡 持有",
+            "underperform": "🟠 減持", "sell": "🔴 賣出"
+        }
+        rec_str = rec_map.get(str(info.get("recommendationKey", "")).lower(), "⚪ 暫無評級")
 
     upside_pct = round(((target_p - price) / price) * 100, 1) if target_p > 0 else 0.0
 
@@ -388,32 +383,24 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, fh_key: st
         "hist": hist,
     }
 
-# ==================== 批次載入市場資料 ====================
+# ==================== 載入資料 ====================
 @st.cache_data(ttl=300, show_spinner=False)
 def load_raw_market_data(is_hk: bool, extra_tickers: tuple, fh_key: str):
     regime = get_market_regime(is_hk)
     all_symbols = get_expanded_candidates(is_hk, list(extra_tickers))
     mkt_name = "港股通與恒指成分" if is_hk else "全美高成長黑馬 + 領頭羊 + 核心池"
+
     with st.spinner(f"⚡ 正在多源同步【{mkt_name}】共 {len(all_symbols)} 檔（約 12~18 秒）..."):
         try:
-            raw_data = yf.download(
-                all_symbols,
-                period="1y",
-                group_by="ticker",
-                threads=True,
-                progress=False,
-                auto_adjust=True,
-            )
+            raw_data = yf.download(all_symbols, period="1y", group_by="ticker",
+                                   threads=True, progress=False, auto_adjust=True)
         except Exception:
             return [], regime
 
         valid_hists = {}
         for sym in all_symbols:
             try:
-                if len(all_symbols) > 1:
-                    df_sym = raw_data[sym].dropna(subset=["Close"])
-                else:
-                    df_sym = raw_data.dropna(subset=["Close"])
+                df_sym = raw_data[sym].dropna(subset=["Close"]) if len(all_symbols) > 1 else raw_data.dropna(subset=["Close"])
                 if len(df_sym) >= 150:
                     valid_hists[sym] = df_sym
             except Exception:
@@ -421,10 +408,7 @@ def load_raw_market_data(is_hk: bool, extra_tickers: tuple, fh_key: str):
 
         bundles = []
         with ThreadPoolExecutor(max_workers=4) as executor:
-            futures = {
-                executor.submit(enrich_single_stock, s, valid_hists.get(s), is_hk, fh_key): s
-                for s in valid_hists
-            }
+            futures = {executor.submit(enrich_single_stock, s, valid_hists.get(s), is_hk, fh_key): s for s in valid_hists}
             for future in as_completed(futures):
                 try:
                     result = future.result()
@@ -433,24 +417,17 @@ def load_raw_market_data(is_hk: bool, extra_tickers: tuple, fh_key: str):
                 except Exception:
                     continue
     return bundles, regime
-# ==================== VCP 動態評分與部位計算 ====================
-def evaluate_vcp_dynamic(
-    bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_days, contraction_ratio, max_high_dist, is_hk
-):
+
+# ==================== VCP 評分 ====================
+def evaluate_vcp_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_days,
+                         contraction_ratio, max_high_dist, is_hk):
     rows = []
     for b in bundles:
-        symbol = b["symbol"]
-        info = b["info"]
-        price = b["price"]
         hist = b["hist"]
-        close = hist["Close"]
-        high = hist["High"]
-        low = hist["Low"]
-        vol = hist["Volume"]
+        close, high, low, vol = hist["Close"], hist["High"], hist["Low"], hist["Volume"]
+        price = b["price"]
 
-        rs_vs_idx = round(
-            ((close.iloc[-1] - close.iloc[-63]) / close.iloc[-63]) * 100 - bench_ret, 2
-        )
+        rs_vs_idx = round(((close.iloc[-1] - close.iloc[-63]) / close.iloc[-63]) * 100 - bench_ret, 2)
         sma50 = close.rolling(50).mean().iloc[-1]
         sma150 = close.rolling(150).mean().iloc[-1]
         sma200 = close.rolling(200).mean().iloc[-1]
@@ -471,17 +448,11 @@ def evaluate_vcp_dynamic(
             vcp_score += 1
         if range_t2 > 0 and range_t3 < (range_t2 * contraction_ratio) and range_t2 <= (range_t1 * 1.15):
             vcp_score += 1
-
         vol_ratio = round((vol.iloc[-5:].mean() / vol.iloc[-50:].mean()) * 100, 0)
         if vol_ratio <= 85:
             vcp_score += 1
 
-        if vcp_score >= 4:
-            vcp_status = f"🔥 高度 ({vcp_score}/5)"
-        elif vcp_score == 3:
-            vcp_status = f"👀 觀察 ({vcp_score}/5)"
-        else:
-            vcp_status = f"一般 ({vcp_score}/5)"
+        vcp_status = f"🔥 高度 ({vcp_score}/5)" if vcp_score >= 4 else (f"👀 觀察 ({vcp_score}/5)" if vcp_score == 3 else f"一般 ({vcp_score}/5)")
 
         pivot_price = round(high.iloc[-pivot_days:].max(), 2)
         stop_loss = round(low.iloc[-pivot_days:].min() * 0.99, 2)
@@ -489,21 +460,21 @@ def evaluate_vcp_dynamic(
         risk_per_share = max(pivot_price - stop_loss, 0.05)
         stop_loss_pct = round((risk_per_share / pivot_price) * 100, 1)
 
-        risk_shares = int(max_risk_amt // risk_per_share)
-        cap_shares = int(max_pos_cap // pivot_price) if pivot_price > 0 else risk_shares
+        risk_shares = int(max_risk_amt // risk_per_share) if risk_per_share > 0 else 0
+        cap_shares = int(max_pos_cap // pivot_price) if pivot_price > 0 else 0
         raw_shares = min(risk_shares, cap_shares)
 
         if is_hk:
-            lot_sz = b["lot_size"]
-            max_lots = raw_shares // lot_sz
-            if max_lots < 1 and (pivot_price * lot_sz <= max_pos_cap):
+            lot = b["lot_size"]
+            max_lots = raw_shares // lot
+            if max_lots < 1 and pivot_price * lot <= max_pos_cap:
                 max_lots = 1
-            suggested_shares = max(0, max_lots * lot_sz)
+            suggested_shares = max(0, max_lots * lot)
         else:
             suggested_shares = max(0, raw_shares)
 
         row = {
-            "股票代號": symbol,
+            "股票代號": b["symbol"],
             "VCP評級": vcp_status,
             "VCP分數": vcp_score,
             "目前股價": round(price, 2),
@@ -513,32 +484,29 @@ def evaluate_vcp_dynamic(
             "停損幅度(%)": stop_loss_pct,
             "建議股數": suggested_shares,
             "投行共識": b["rec_str"],
-            "目標價": b["target_p"],
+            "目標價": b["target_p"] if b["target_p"] > 0 else None,   # None 讓表格顯示空白較乾淨
             "目標空間(%)": b["upside_pct"],
             "ROE (%)": b["roe_val"],
             "本益比": b["pe_val"],
             "負債比(%)": b["de_val"],
             "量能比(%)": int(vol_ratio),
             "跑贏大盤(%)": rs_vs_idx,
-            "公司名稱": info.get("shortName", symbol),
+            "公司名稱": b["info"].get("shortName", b["symbol"]),
         }
         if is_hk:
             row["每手股數"] = b["lot_size"]
             row["每手入場費(HK$)"] = round(pivot_price * b["lot_size"], 0)
         rows.append(row)
 
-    res_df = pd.DataFrame(rows)
-    if not res_df.empty:
-        ranks = res_df["跑贏大盤(%)"].rank(ascending=False, method="min").astype(int)
-        res_df["RS排名"] = ranks.apply(lambda x: f"前{x}名" if x <= 30 else f"第{x}名")
-    return res_df
-# ==================== Sidebar 控制台 ====================
+    df = pd.DataFrame(rows)
+    if not df.empty:
+        ranks = df["跑贏大盤(%)"].rank(ascending=False, method="min").astype(int)
+        df["RS排名"] = ranks.apply(lambda x: f"前{x}名" if x <= 30 else f"第{x}名")
+    return df
+
+# ==================== Sidebar ====================
 st.sidebar.header("🌎 選擇交易市場")
-market_choice = st.sidebar.radio(
-    "切換掃描市場",
-    ["🇺🇸 美股市場 (USD)", "🇭🇰 港股市場 (HKD)"],
-    horizontal=True,
-)
+market_choice = st.sidebar.radio("切換掃描市場", ["🇺🇸 美股市場 (USD)", "🇭🇰 港股市場 (HKD)"], horizontal=True)
 is_hk = "港股" in market_choice
 curr_sym = "HK$" if is_hk else "$"
 
@@ -547,20 +515,14 @@ st.sidebar.header("🎛️ VCP 交易決策控制台")
 
 custom_input = st.sidebar.text_input(
     "🔍 額外港股代號（直接輸入數字如 700, 9988）" if is_hk else "🔍 額外美股代號（逗號分隔）",
-    placeholder="例如: 700, 9988, 1211" if is_hk else "例如: ADPT, TSM, AMD",
+    placeholder="例如: 700, 9988, 1211" if is_hk else "例如: ADPT, TSM, AMD"
 )
 if is_hk:
-    custom_list = [
-        f"{t.strip().replace('.HK', '').replace('.hk', '').zfill(4)}.HK"
-        for t in custom_input.split(",") if t.strip()
-    ]
+    custom_list = [f"{t.strip().replace('.HK','').replace('.hk','').zfill(4)}.HK" for t in custom_input.split(",") if t.strip()]
 else:
     custom_list = [t.strip().upper() for t in custom_input.split(",") if t.strip()]
 
-max_lot_fee = (
-    st.sidebar.number_input("💰 港股每手入場費上限 (HK$)", 1000, 200000, 30000, 1000)
-    if is_hk else 999999999
-)
+max_lot_fee = st.sidebar.number_input("💰 港股每手入場費上限 (HK$)", 1000, 200000, 30000, 1000) if is_hk else 999999999
 
 if st.sidebar.button("🔄 強制刷新最新行情", use_container_width=True):
     st.cache_data.clear()
@@ -570,36 +532,30 @@ or_key = st.secrets.get("OPENROUTER_API_KEY", "")
 gh_key = st.secrets.get("GITHUB_API_KEY", "")
 fh_key = "".join(c for c in str(st.secrets.get("FINNHUB_API_KEY", "")) if ord(c) < 128).strip()
 
-ai_mode = st.sidebar.selectbox(
-    "🤖 AI 極速分析師模式",
-    [
-        "⚡ 雙引擎極速接力 (GitHub GPT-4o-mini 優先 ➔ OpenRouter)",
-        "僅使用 OpenRouter",
-        "僅使用 GitHub Models (GPT-4o-mini)",
-    ],
-)
+ai_mode = st.sidebar.selectbox("🤖 AI 極速分析師模式", [
+    "⚡ 雙引擎極速接力 (GitHub GPT-4o-mini 優先 ➔ OpenRouter)",
+    "僅使用 OpenRouter",
+    "僅使用 GitHub Models (GPT-4o-mini)"
+])
 
-with st.sidebar.expander("🎯 VCP 型態引擎參數（即時重算）", expanded=False):
+with st.sidebar.expander("🎯 VCP 型態引擎參數", expanded=False):
     pivot_days = st.slider("樞紐突破與停損觀察天數", 10, 30, 15, 5)
     contraction_ratio = st.slider("波動收縮嚴格度 (越小越緊縮)", 0.50, 0.95, 0.75, 0.05)
     max_high_dist = st.slider("距 52 週高點最大距離 (%)", 15, 45, 25, 5)
-    vcp_filter = st.radio(
-        "VCP 型態篩選",
-        ["全部顯示 (依 VCP 分數排序)", "僅顯示 🔥 高度符合 VCP (4~5分)", "顯示 👀 觀察中以上 (3~5分)"],
-    )
+    vcp_filter = st.radio("VCP 型態篩選", [
+        "全部顯示 (依 VCP 分數排序)",
+        "僅顯示 🔥 高度符合 VCP (4~5分)",
+        "顯示 👀 觀察中以上 (3~5分)"
+    ])
 
-with st.sidebar.expander(f"🛡️ 資金與倉位風控設定 ({curr_sym})", expanded=False):
+with st.sidebar.expander(f"🛡️ 資金與倉位風控 ({curr_sym})", expanded=True):
     default_capital = 200000 if is_hk else 30000
-    total_portfolio = st.number_input(
-        f"總投資本金 ({curr_sym})", 5000, 50000000, default_capital, 5000
-    )
-    max_pos_pct = st.slider("單一股票最大倉位上限 (%)", 5, 50, 15, 5)
+    total_portfolio = st.number_input(f"總投資本金 ({curr_sym})", 5000, 50000000, default_capital, 5000)
+    max_pos_pct = st.slider("單一股票最大倉位上限 (%)", 5, 50, 12, 1)
     max_pos_cap = total_portfolio * (max_pos_pct / 100.0)
     default_risk = 4000 if is_hk else 500
-    max_risk_amt = st.number_input(
-        f"單筆最大可承受虧損 ({curr_sym})", 50, 500000, default_risk, 100
-    )
-    max_stop_pct = st.slider("最大可接受停損幅度上限 (%)", 3, 25, 15, 1)
+    max_risk_amt = st.number_input(f"單筆最大可承受虧損 ({curr_sym})", 50, 500000, default_risk, 100)
+    max_stop_pct = st.slider("最大可接受停損幅度上限 (%)", 3, 25, 12, 1)
 
 with st.sidebar.expander("📊 財報與強勢股門檻", expanded=False):
     min_roe = st.slider("最低 ROE 要求 (%)", 0, 50, 0)
@@ -607,7 +563,7 @@ with st.sidebar.expander("📊 財報與強勢股門檻", expanded=False):
     max_pe = st.slider("本益比上限 (0=不限)", 0, 150, 0)
     only_beat_spy = st.checkbox("僅顯示「近3個月跑贏大盤」強勢股", value=False)
 
-# ==================== 載入資料與大盤狀態 ====================
+# ==================== 載入與計算 ====================
 bundles, regime = load_raw_market_data(is_hk, tuple(custom_list), fh_key)
 if not bundles:
     st.warning("⚠️ 連線暫時繁忙，請點擊左側「🔄 強制刷新最新行情」重試。")
@@ -631,21 +587,19 @@ else:
 idx_cols = st.columns(5)
 for col, (i_name, i_val, i_delta) in zip(idx_cols, get_major_indices(is_hk)):
     col.metric(i_name, i_val, i_delta)
-# ==================== 計算 VCP 與動態篩選 ====================
-df = evaluate_vcp_dynamic(
-    bundles, bench_3m, max_risk_amt, max_pos_cap, pivot_days, contraction_ratio, max_high_dist, is_hk
-)
 
+df = evaluate_vcp_dynamic(bundles, bench_3m, max_risk_amt, max_pos_cap, pivot_days,
+                          contraction_ratio, max_high_dist, is_hk)
+
+# 篩選
 filtered_df = df.copy()
 mask = filtered_df["股票代號"].isin(custom_list) | (
-    (filtered_df["停損幅度(%)"] <= max_stop_pct)
-    & (filtered_df["ROE (%)"] >= min_roe)
-    & (filtered_df["負債比(%)"] <= max_de)
+    (filtered_df["停損幅度(%)"] <= max_stop_pct) &
+    (filtered_df["ROE (%)"] >= min_roe) &
+    (filtered_df["負債比(%)"] <= max_de)
 )
 if is_hk:
-    mask = filtered_df["股票代號"].isin(custom_list) | (
-        mask & (filtered_df["每手入場費(HK$)"] <= max_lot_fee)
-    )
+    mask = filtered_df["股票代號"].isin(custom_list) | (mask & (filtered_df["每手入場費(HK$)"] <= max_lot_fee))
 if max_pe > 0:
     mask = filtered_df["股票代號"].isin(custom_list) | (mask & (filtered_df["本益比"] <= max_pe))
 if only_beat_spy:
@@ -655,28 +609,20 @@ if "高度符合" in vcp_filter:
 elif "觀察中" in vcp_filter:
     mask = mask & (filtered_df["VCP分數"] >= 3)
 
-filtered_df = filtered_df[mask].sort_values(
-    by=["VCP分數", "距買點(%)"], ascending=[False, True]
-).reset_index(drop=True)
+filtered_df = filtered_df[mask].sort_values(by=["VCP分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True)
 
-# 頂部統計指標
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("掃描優質池（上限180檔）", f"{len(df)} 檔")
-c2.metric("符合風控與手數門檻", f"{len(filtered_df)} 檔")
-c3.metric("🔥 高度符合 VCP 標的", f"{len(filtered_df[filtered_df['VCP分數'] >= 4])} 檔")
-c4.metric(f"{idx_label} 近3月基準", f"{bench_3m} %")
+c1.metric("掃描優質池", f"{len(df)} 檔")
+c2.metric("符合條件", f"{len(filtered_df)} 檔")
+c3.metric("🔥 高度符合 VCP", f"{len(filtered_df[filtered_df['VCP分數'] >= 4])} 檔")
+c4.metric(f"{idx_label} 近3月", f"{bench_3m}%")
 
 st.divider()
 
-# ==================== 主介面：左表右圖 ====================
+# ==================== 主介面 ====================
 col_left, col_right = st.columns([1.08, 0.92])
 
-active_tags = [
-    f"單股倉位≤{max_pos_pct}% ({curr_sym}{max_pos_cap:,.0f})",
-    f"停損≤{max_stop_pct}%",
-    f"ROE≥{min_roe}%",
-    f"負債≤{max_de}%",
-]
+active_tags = [f"單股倉位≤{max_pos_pct}%", f"停損≤{max_stop_pct}%", f"ROE≥{min_roe}%", f"負債≤{max_de}%"]
 if is_hk:
     active_tags.append(f"入場費≤HK${max_lot_fee:,.0f}")
 if max_pe > 0:
@@ -687,28 +633,28 @@ if "全部" not in vcp_filter:
     active_tags.append("VCP≥4" if "高度" in vcp_filter else "VCP≥3")
 col_left.caption("🏷️ **目前啟用濾網**：" + " ｜ ".join(active_tags))
 
-display_df = filtered_df.drop(columns=["VCP分數"]) if not filtered_df.empty else df.drop(columns=["VCP分數"]).head(0)
-col_left.subheader("📋 精選名單（👆 點擊任何一列，右側圖表與 AI 同步切換）")
+display_df = filtered_df.drop(columns=["VCP分數"]) if not filtered_df.empty else pd.DataFrame()
+col_left.subheader("📋 精選名單（點擊列 → 右側同步切換）")
 
 if display_df.empty:
-    col_left.warning("⚠️ 目前篩選條件過於嚴格，無符合標的。已自動顯示全市場前 15 名供檢視，建議放寬左側門檻。")
+    col_left.warning("⚠️ 篩選條件過嚴，暫無符合標的。已顯示全市場前15名供參考。")
     table_source = df.drop(columns=["VCP分數"]).head(15).reset_index(drop=True)
 else:
     table_source = display_df
 
 styled_df = table_source.style.apply(
     lambda r: [
-        "background-color: #d4edda; color: #155724; font-weight: bold;"
-        if (c == "距買點(%)" and r[c] <= 2.5)
-        else (
-            "background-color: #f8d7da; color: #721c24; font-weight: bold;"
-            if (c == "停損幅度(%)" and r[c] > 10.0)
-            else ""
-        )
+        "background-color: #d4edda; color: #155724; font-weight: bold;" if (c == "距買點(%)" and r[c] <= 2.5)
+        else ("background-color: #f8d7da; color: #721c24; font-weight: bold;" if (c == "停損幅度(%)" and r[c] > 10.0) else "")
         for c in r.index
-    ],
-    axis=1,
-).format(precision=2)
+    ], axis=1
+).format({
+    "目前股價": "{:.2f}", "樞紐買點": "{:.2f}", "建議停損": "{:.2f}",
+    "目標價": lambda x: f"{x:.2f}" if pd.notnull(x) and x > 0 else "暫無",
+    "目標空間(%)": "{:.1f}", "ROE (%)": "{:.1f}", "本益比": "{:.1f}",
+    "負債比(%)": "{:.1f}", "量能比(%)": "{:.0f}", "跑贏大盤(%)": "{:.1f}",
+    "距買點(%)": "{:.2f}", "停損幅度(%)": "{:.1f}"
+})
 
 col_cfg = {
     "距買點(%)": st.column_config.ProgressColumn("距買點(%)", format="%.2f%%", min_value=-5, max_value=15),
@@ -720,78 +666,70 @@ col_cfg = {
 }
 
 table_event = col_left.dataframe(
-    styled_df,
-    use_container_width=True,
-    hide_index=True,
-    height=600,
-    on_select="rerun",
-    selection_mode="single-row",
-    column_config=col_cfg,
-    key="vcp_main_table",
+    styled_df, use_container_width=True, hide_index=True, height=580,
+    on_select="rerun", selection_mode="single-row", column_config=col_cfg, key="vcp_table"
 )
 
-# Excel 雙分頁報表下載
 output = BytesIO()
 with pd.ExcelWriter(output, engine="openpyxl") as writer:
     table_source.to_excel(writer, sheet_name="VCP交易決策名單", index=False)
     df.drop(columns=["VCP分數"]).to_excel(writer, sheet_name="全市場掃描總表", index=False)
 
 col_left.download_button(
-    label="📥 下載 Excel 交易風控報表",
-    data=output.getvalue(),
-    file_name=f"{'港股' if is_hk else '美股'}VCP交易決策_{pivot_days}日樞紐.xlsx",
+    "📥 下載 Excel 交易風控報表", data=output.getvalue(),
+    file_name=f"{'港股' if is_hk else '美股'}VCP_{pivot_days}日樞紐.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    type="primary",
-    use_container_width=True,
+    type="primary", use_container_width=True
 )
-# ==================== 記憶選中股票 (session_state) ====================
+
+# 選中股票記憶
 if "saved_symbol" not in st.session_state:
     st.session_state["saved_symbol"] = ""
 
 selected_rows = table_event.selection.rows if (table_event and hasattr(table_event, "selection")) else []
-if selected_rows:
-    row_idx = next(iter(selected_rows))
-    if len(table_source) > row_idx:
-        st.session_state["saved_symbol"] = table_source.iloc[row_idx]["股票代號"]
+if selected_rows and len(table_source) > selected_rows[0]:
+    st.session_state["saved_symbol"] = table_source.iloc[selected_rows[0]]["股票代號"]
 
 saved_sym = st.session_state["saved_symbol"]
-matched_rows = table_source[table_source["股票代號"] == saved_sym]
-if not matched_rows.empty:
-    active_row = matched_rows.head(1).squeeze()
+matched = table_source[table_source["股票代號"] == saved_sym]
+if not matched.empty:
+    active_row = matched.iloc[0]
 elif not table_source.empty:
-    active_row = table_source.head(1).squeeze()
+    active_row = table_source.iloc[0]
     st.session_state["saved_symbol"] = active_row["股票代號"]
 else:
-    active_row = df.head(1).squeeze()
+    active_row = df.iloc[0]
 
 selected_symbol = active_row["股票代號"]
 p_buy = float(active_row["樞紐買點"])
 p_stop = float(active_row["建議停損"])
 s_shares = int(active_row["建議股數"])
-total_capital = round(p_buy * s_shares, 2)
-pos_weight = round((total_capital / total_portfolio) * 100, 1) if total_portfolio > 0 else 0.0
+total_cost = round(p_buy * s_shares, 2)
+pos_weight = round(total_cost / total_portfolio * 100, 1) if total_portfolio > 0 else 0.0
+target_display = active_row["目標價"] if pd.notnull(active_row["目標價"]) and active_row["目標價"] > 0 else 0
 
-# ==================== 右側交易計畫 + 0秒瞬切 K 線圖 ====================
-col_right.subheader(f"🎯 {selected_symbol} ({active_row['公司名稱']}) 交易計畫")
-
+# 右側
+col_right.subheader(f"🎯 {selected_symbol}  {active_row['公司名稱']}")
 m1, m2, m3, m4 = col_right.columns(4)
 m1.metric("突破買進價", f"{curr_sym}{p_buy}")
 m2.metric("防守停損價", f"{curr_sym}{p_stop}", f"-{active_row['停損幅度(%)']}%", delta_color="inverse")
-m3.metric("建議買進股數", f"{s_shares} 股", f"佔總資金 {pos_weight}%")
-m4.metric("預計投入本金", f"{curr_sym}{total_capital:,.0f}")
+m3.metric("建議股數", f"{s_shares}", f"佔總資金 {pos_weight}%")
+m4.metric("預計投入", f"{curr_sym}{total_cost:,.0f}")
 
-if is_hk and total_capital > 0:
-    est_fee = round(total_capital * 0.0028 + 30, 1)
-    col_right.caption(f"💡 港股交易成本粗估：雙邊印花稅 + 佣金雜費約 **HK${est_fee:,.1f}**（以 0.1% 印花稅與基本經紀佣金估算）")
+if is_hk and total_cost > 0:
+    est_fee = round(total_cost * 0.0028 + 30, 1)
+    col_right.caption(f"💡 港股交易成本粗估：約 **HK${est_fee:,.1f}**（印花稅+佣金）")
 
 plan_text = (
     f"【VCP交易計畫】{selected_symbol} ({active_row['公司名稱']}) | 評級: {active_row['VCP評級']}\n"
-    f"突破買點: {curr_sym}{p_buy} | 防守停損: {curr_sym}{p_stop} (-{active_row['停損幅度(%)']}%) | 投行目標: {curr_sym}{active_row['目標價']} ({active_row['目標空間(%)']}%)\n"
-    f"建議數量: {s_shares} 股 | 預計投入: {curr_sym}{total_capital:,.0f} (佔本金 {pos_weight}%)"
+    f"買點: {curr_sym}{p_buy} | 停損: {curr_sym}{p_stop} (-{active_row['停損幅度(%)']}%) | "
+    f"目標: {curr_sym}{target_display} ({active_row['目標空間(%)']}%)\n"
+    f"建議股數: {s_shares} | 投入: {curr_sym}{total_cost:,.0f} (佔本金 {pos_weight}%)"
 )
-with col_right.expander("📋 一鍵複製交易計畫指令（點擊右上角圖示複製）", expanded=False):
+with col_right.expander("📋 一鍵複製交易計畫", expanded=False):
     st.code(plan_text, language="text")
 
+# K線（使用記憶體快取）
 hist = hist_map.get(selected_symbol)
 if hist is None or hist.empty:
     hist = yf.Ticker(selected_symbol).history(period="1y")
@@ -803,7 +741,6 @@ hist["SMA150"] = hist["Close"].rolling(150).mean()
 hist["SMA200"] = hist["Close"].rolling(200).mean()
 hist["Vol_MA50"] = hist["Volume"].rolling(50).mean()
 hist["Vol_15x"] = hist["Vol_MA50"] * 1.5
-
 delta = hist["Close"].diff()
 gain = delta.where(delta > 0, 0).rolling(14).mean()
 loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
@@ -811,106 +748,71 @@ hist["RSI"] = 100 - (100 / (1 + (gain / loss)))
 
 recent_vol_surge = hist.iloc[-3:][hist.iloc[-3:]["Volume"] >= hist.iloc[-3:]["Vol_15x"]]
 
-fig = make_subplots(
-    rows=3, cols=1,
-    shared_xaxes=True,
-    vertical_spacing=0.04,
-    row_heights=[0.65, 0.18, 0.17],
-    subplot_titles=(
-        f"{selected_symbol} 近{pivot_days}日樞紐突破 ({curr_sym}{p_buy}) 與停損 ({curr_sym}{p_stop})",
-        "成交量與 1.5 倍放量門檻線",
-        "RSI (14日)",
-    ),
-)
+fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04,
+                    row_heights=[0.64, 0.18, 0.18],
+                    subplot_titles=(f"{selected_symbol} 樞紐 {curr_sym}{p_buy} / 停損 {curr_sym}{p_stop}",
+                                    "成交量 (含1.5倍放量線)", "RSI(14)"))
 
-fig.add_trace(
-    go.Candlestick(
-        x=hist.index, open=hist["Open"], high=hist["High"],
-        low=hist["Low"], close=hist["Close"], name="日K線"
-    ),
-    row=1, col=1,
-)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA50"], mode="lines", name="50日線", line=dict(color="orange", width=1.5)), row=1, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA150"], mode="lines", name="150日線", line=dict(color="green", width=1.5)), row=1, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA200"], mode="lines", name="200日年線", line=dict(color="blue", width=2)), row=1, col=1)
+fig.add_trace(go.Candlestick(x=hist.index, open=hist["Open"], high=hist["High"],
+                             low=hist["Low"], close=hist["Close"], name="K線"), row=1, col=1)
+fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA50"], mode="lines", name="50", line=dict(color="orange", width=1.4)), row=1, col=1)
+fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA150"], mode="lines", name="150", line=dict(color="green", width=1.4)), row=1, col=1)
+fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA200"], mode="lines", name="200", line=dict(color="blue", width=2)), row=1, col=1)
 
-recent_dates = hist.index[-pivot_days:]
-fig.add_trace(go.Scatter(x=recent_dates, y=[p_buy] * len(recent_dates), mode="lines", name="突破買點", line=dict(color="red", width=2, dash="dash")), row=1, col=1)
-fig.add_trace(go.Scatter(x=recent_dates, y=[p_stop] * len(recent_dates), mode="lines", name="停損底線", line=dict(color="teal", width=2, dash="dot")), row=1, col=1)
+recent = hist.index[-pivot_days:]
+fig.add_trace(go.Scatter(x=recent, y=[p_buy]*len(recent), mode="lines", name="買點", line=dict(color="red", width=2, dash="dash")), row=1, col=1)
+fig.add_trace(go.Scatter(x=recent, y=[p_stop]*len(recent), mode="lines", name="停損", line=dict(color="teal", width=2, dash="dot")), row=1, col=1)
 
-fig.add_trace(go.Bar(x=hist.index, y=hist["Volume"], name="成交量", marker_color="rgba(100, 149, 237, 0.5)"), row=2, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["Vol_MA50"], mode="lines", name="50日均量", line=dict(color="darkblue", width=1.5)), row=2, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["Vol_15x"], mode="lines", name="1.5倍放量線", line=dict(color="crimson", width=1, dash="dot")), row=2, col=1)
+fig.add_trace(go.Bar(x=hist.index, y=hist["Volume"], name="量", marker_color="rgba(100,149,237,0.45)"), row=2, col=1)
+fig.add_trace(go.Scatter(x=hist.index, y=hist["Vol_MA50"], mode="lines", name="量MA50", line=dict(color="darkblue", width=1.3)), row=2, col=1)
+fig.add_trace(go.Scatter(x=hist.index, y=hist["Vol_15x"], mode="lines", name="1.5x", line=dict(color="crimson", width=1, dash="dot")), row=2, col=1)
 
 if not recent_vol_surge.empty:
-    fig.add_trace(
-        go.Scatter(
-            x=recent_vol_surge.index,
-            y=recent_vol_surge["Volume"],
-            mode="markers+text",
-            text=["🔥放量"] * len(recent_vol_surge),
-            textposition="top center",
-            marker=dict(color="red", size=8, symbol="triangle-up"),
-            name="近3日放量",
-        ),
-        row=2, col=1,
-    )
+    fig.add_trace(go.Scatter(x=recent_vol_surge.index, y=recent_vol_surge["Volume"],
+                             mode="markers+text", text=["🔥放量"]*len(recent_vol_surge),
+                             textposition="top center", marker=dict(color="red", size=9, symbol="triangle-up"),
+                             name="放量"), row=2, col=1)
 
-fig.add_trace(go.Scatter(x=hist.index, y=hist["RSI"], mode="lines", name="RSI", line=dict(color="purple", width=1.5)), row=3, col=1)
+fig.add_trace(go.Scatter(x=hist.index, y=hist["RSI"], mode="lines", name="RSI", line=dict(color="purple", width=1.4)), row=3, col=1)
 fig.add_hline(y=70, line_dash="dash", line_color="red", row=3, col=1)
 fig.add_hline(y=30, line_dash="dash", line_color="green", row=3, col=1)
 
-fig.update_layout(
-    xaxis_rangeslider_visible=False,
-    height=560,
-    template="plotly_white",
-    showlegend=False,
-    margin=dict(l=10, r=10, t=35, b=10),
-)
+fig.update_layout(xaxis_rangeslider_visible=False, height=540, template="plotly_white",
+                  showlegend=False, margin=dict(l=10, r=10, t=30, b=10))
 col_right.plotly_chart(fig, use_container_width=True)
-# 新聞
+
 news_list = get_finnhub_news(selected_symbol, fh_key)
-with col_right.expander(f"📰 {selected_symbol} 最新華爾街頭條新聞（Finnhub）", expanded=False):
+with col_right.expander(f"📰 {selected_symbol} 最新新聞", expanded=False):
     if news_list:
         for n in news_list:
-            headline = n.get("headline", "")
-            url = n.get("url", "#")
-            source = n.get("source", "")
-            st.markdown(f"- **[{headline}]({url})** *({source})*")
+            st.markdown(f"- **[{n.get('headline','')}]({n.get('url','#')})** *({n.get('source','')})*")
     else:
-        st.caption("暫無近期新聞或 Finnhub Key 未設定")
+        st.caption("暫無近期新聞或未設定 Finnhub Key")
 
-# ==================== AI 量化投資分析師 ====================
+# ==================== AI ====================
 st.divider()
-st.subheader(f"🤖 AI 量化投資分析師（已自動讀取 {selected_symbol} 財報、投行評級與新聞）")
+st.subheader(f"🤖 AI 量化分析師｜{selected_symbol}")
 
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
-q_col1, q_col2, q_col3 = st.columns(3)
+q1, q2, q3 = st.columns(3)
 quick_prompt = None
-
-if q_col1.button(f"🔍 深度健檢 {selected_symbol} 的 VCP 勝率與風險", use_container_width=True):
-    quick_prompt = (
-        f"請根據目前數據，深度評估 {selected_symbol} ({active_row['公司名稱']}) 的 VCP 型態、"
-        f"RS排名({active_row['RS排名']})、投行共識目標價、ROE、本益比與大盤環境，分析它現在突破的勝率與最大風險點。"
-    )
-if q_col2.button(f"📋 幫我寫 {selected_symbol} 的分批進場與停利計畫", use_container_width=True):
-    quick_prompt = (
-        f"假設我準備在 {curr_sym}{p_buy} 突破時買進 {s_shares} 股 {selected_symbol}（佔總資金 {pos_weight}%），"
-        f"停損設在 {curr_sym}{p_stop}，請幫我設計一份具體的買進確認條件、分批停利目標與移動停損計畫。"
-    )
-if q_col3.button("🗑️ 清除對話紀錄", use_container_width=True):
+if q1.button(f"🔍 深度健檢 {selected_symbol}", use_container_width=True):
+    quick_prompt = f"請深度評估 {selected_symbol} 的VCP型態、RS排名、投行目標價、財務與大盤環境，分析突破勝率與主要風險。"
+if q2.button(f"📋 設計分批進出計畫", use_container_width=True):
+    quick_prompt = f"假設在 {curr_sym}{p_buy} 買進 {s_shares} 股（佔資金{pos_weight}%），停損 {curr_sym}{p_stop}，請設計買進確認、分批停利與移動停損計畫。"
+if q3.button("🗑️ 清除對話", use_container_width=True):
     st.session_state.chat_history = []
     st.rerun()
 
-user_typed = st.chat_input(f"輸入任何關於 {selected_symbol} 或{'港股' if is_hk else '美股'}投資的問題...")
+user_typed = st.chat_input(f"詢問關於 {selected_symbol} 或市場的問題...")
 active_prompt = quick_prompt or user_typed
 
 for msg in st.session_state.chat_history:
     st.chat_message(msg["role"]).markdown(msg["content"])
 
-st.caption("⚠️ 免責聲明：本系統僅供量化數據分析與交易紀錄研究參考，不構成任何投資買賣建議，投資人應審慎評估自身風險承受能力。")
+st.caption("⚠️ 免責聲明：本工具僅供學習研究，不構成投資建議。投資有風險，請自行判斷。")
 
 if not active_prompt:
     st.stop()
@@ -918,51 +820,42 @@ if not active_prompt:
 or_clean = "".join(c for c in str(or_key) if ord(c) < 128).strip()
 gh_clean = "".join(c for c in str(gh_key) if ord(c) < 128).strip()
 if not or_clean and not gh_clean:
-    st.warning("⚠️ 請先在 Streamlit 後台 Settings → Secrets 設定 AI 金鑰！")
+    st.warning("⚠️ 請先在 Streamlit Secrets 設定 AI 金鑰")
     st.stop()
 
 st.session_state.chat_history.append({"role": "user", "content": active_prompt})
 st.chat_message("user").markdown(active_prompt)
 
-news_summary = "；".join([n.get("headline", "") for n in news_list]) if news_list else "無近期突發新聞"
+news_summary = "；".join(n.get("headline", "") for n in news_list) if news_list else "無近期新聞"
 stock_context = (
-    f"你是專業{'港股通與' if is_hk else '華爾街'}VCP量化交易分析師，請用繁體中文條理分明回答，不要只重複股票代號。"
-    f"市場環境：{market_banner}。"
-    f"標的：{selected_symbol} ({active_row['公司名稱']})。"
-    f"VCP評級：{active_row['VCP評級']}，RS排名：{active_row['RS排名']}，量能比：{active_row['量能比(%)']}%，跑贏大盤3M：{active_row['跑贏大盤(%)']}%。"
-    f"現價{curr_sym}{active_row['目前股價']}，樞紐買點{curr_sym}{p_buy}（距買點{active_row['距買點(%)']}%），"
-    f"建議停損{curr_sym}{p_stop}（風險{active_row['停損幅度(%)']}%），建議買進{s_shares}股（佔總資金{pos_weight}%）。"
-    f"投行共識：{active_row['投行共識']}，目標價{curr_sym}{active_row['目標價']}（空間{active_row['目標空間(%)']}%）。"
-    f"ROE {active_row['ROE (%)']}%，本益比 {active_row['本益比']}，負債比{active_row['負債比(%)']}%。"
-    f"近期新聞：{news_summary}。"
+    f"你是專業{'港股' if is_hk else '美股'}VCP量化分析師，請用繁體中文清楚回答。"
+    f"市場：{market_banner}。標的：{selected_symbol}（{active_row['公司名稱']}）。"
+    f"VCP：{active_row['VCP評級']}，RS：{active_row['RS排名']}，量能比{active_row['量能比(%)']}%，跑贏大盤{active_row['跑贏大盤(%)']}%。"
+    f"現價{curr_sym}{active_row['目前股價']}，買點{curr_sym}{p_buy}（距{active_row['距買點(%)']}%），"
+    f"停損{curr_sym}{p_stop}（-{active_row['停損幅度(%)']}%），建議{s_shares}股（{pos_weight}%部位）。"
+    f"投行：{active_row['投行共識']}，目標{curr_sym}{target_display}（空間{active_row['目標空間(%)']}%）。"
+    f"ROE {active_row['ROE (%)']}%，本益比{active_row['本益比']}，負債{active_row['負債比(%)']}%。新聞：{news_summary}。"
 )
-
 msgs = [{"role": "system", "content": stock_context}] + st.session_state.chat_history[-6:]
-gh_url = "https" + "://models.github.ai/inference"
-or_url = "https" + "://openrouter.ai/api/v1"
-reply_text = ""
 
+reply_text = ""
 if "僅使用 OpenRouter" not in ai_mode and gh_clean:
     try:
-        stream = OpenAI(api_key=gh_clean, base_url=gh_url, timeout=8.0).chat.completions.create(
-            model="gpt-4o-mini", messages=msgs, stream=True
-        )
+        stream = OpenAI(api_key=gh_clean, base_url="https://models.github.ai/inference", timeout=8).chat.completions.create(
+            model="gpt-4o-mini", messages=msgs, stream=True)
         reply_text = st.chat_message("assistant").write_stream(
-            c.delta.content for chunk in stream for c in chunk.choices if c.delta.content
-        )
+            c.delta.content for chunk in stream for c in chunk.choices if c.delta.content)
     except Exception:
         reply_text = ""
 
 if not reply_text and "僅使用 GitHub" not in ai_mode and or_clean:
     try:
-        stream = OpenAI(api_key=or_clean, base_url=or_url, timeout=15.0).chat.completions.create(
-            model="openrouter/free", messages=msgs, stream=True
-        )
+        stream = OpenAI(api_key=or_clean, base_url="https://openrouter.ai/api/v1", timeout=15).chat.completions.create(
+            model="openrouter/free", messages=msgs, stream=True)
         reply_text = st.chat_message("assistant").write_stream(
-            c.delta.content for chunk in stream for c in chunk.choices if c.delta.content
-        )
+            c.delta.content for chunk in stream for c in chunk.choices if c.delta.content)
     except Exception as e:
-        reply_text = f"❌ AI 引擎暫時繁忙，請稍後再試（{e}）"
+        reply_text = f"❌ AI 暫時無法回應（{e}）"
         st.chat_message("assistant").markdown(reply_text)
 
 st.session_state.chat_history.append({"role": "assistant", "content": reply_text})
