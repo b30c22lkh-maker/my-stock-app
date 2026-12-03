@@ -461,6 +461,9 @@ def evaluate_vcp_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_da
         range_t1 = (high.iloc[-60:-30].max() - low.iloc[-60:-30].min()) / close.iloc[-60:-30].mean()
         range_t2 = (high.iloc[-30:-10].max() - low.iloc[-30:-10].min()) / close.iloc[-30:-10].mean()
         range_t3 = (high.iloc[-10:].max() - low.iloc[-10:].min()) / close.iloc[-10:].mean()
+        vol_ratio = round((vol.iloc[-5:].mean() / vol.iloc[-50:].mean()) * 100, 0)
+        is_contracted = (range_t2 > 0 and range_t3 < (range_t2 * contraction_ratio) and range_t2 <= (range_t1 * 1.15))
+        is_vol_dry = (vol_ratio <= 85)
         vcp_score = 0
         if price > sma50 > sma150 and price > sma200:
             vcp_score += 1
@@ -474,11 +477,10 @@ def evaluate_vcp_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_da
             if rs_vs_idx > 0:
                 vcp_score += 1
         else:
-            if range_t2 > 0 and range_t3 < (range_t2 * contraction_ratio) and range_t2 <= (range_t1 * 1.15):
+            if is_contracted:
                 vcp_score += 1
-            if round((vol.iloc[-5:].mean() / vol.iloc[-50:].mean()) * 100, 0) <= 85:
+            if is_vol_dry:
                 vcp_score += 1
-        vol_ratio = round((vol.iloc[-5:].mean() / vol.iloc[-50:].mean()) * 100, 0)
         vcp_status = f"🔥 強勢 ({vcp_score}/5)" if vcp_score >= 4 else (f"👀 觀察 ({vcp_score}/5)" if vcp_score == 3 else f"一般 ({vcp_score}/5)")
         pivot_price = round(high.iloc[-pivot_days:].max(), 2)
         stop_loss = round(low.iloc[-pivot_days:].min() * 0.99, 2)
@@ -506,6 +508,15 @@ def evaluate_vcp_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_da
             "建議股數": suggested_shares,
         }
         if is_etf:
+            if is_contracted and is_vol_dry:
+                vcp_tag = "🎯 兼具VCP雙收斂"
+            elif is_contracted:
+                vcp_tag = "📐 波動收窄中"
+            elif is_vol_dry:
+                vcp_tag = "🔇 成交量萎縮"
+            else:
+                vcp_tag = "➖ 趨勢運行"
+            row["VCP型態"] = vcp_tag
             row["特性與風險備註"] = b["risk_note"]
             row["殖利率(%)"] = b["div_yield"]
             row["費用率(%)"] = b["exp_ratio"]
@@ -530,6 +541,7 @@ def evaluate_vcp_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_da
         ranks = df["跑贏大盤(%)"].rank(ascending=False, method="min").astype(int)
         df["RS排名"] = ranks.apply(lambda x: f"前{x}名" if x <= 30 else f"第{x}名")
     return df
+
 # ==================== Sidebar ====================
 st.sidebar.header("🌐 選擇交易市場與資產")
 market_choice = st.sidebar.radio(
