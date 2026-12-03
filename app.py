@@ -108,48 +108,47 @@ HK_LOT_MAP = {
 
 # ==================== ETF 自動風險標籤 ====================
 ETF_PRESET_TAGS = {
-    'JEPI': '🟡月息/備兌｜⚠️漲幅封頂・留意30%股息稅',
-    'JEPQ': '🟡月息/備兌｜⚠️漲幅封頂・留意30%股息稅',
-    'DIVO': '🟡月息/備兌｜⚠️漲幅封頂・留意30%股息稅',
-    'QYLD': '🟡月息/備兌｜⚠️長期淨值易侵蝕・漲幅封頂',
-    'XYLD': '🟡月息/備兌｜⚠️長期淨值易侵蝕・漲幅封頂',
-    'TLTW': '🟡月息/備兌｜⚠️美債波動+漲幅封頂風險',
-    'SCHD': '🟢季配高息｜⚠️非美居民預扣30%股息稅',
-    'VYM':  '🟢季配高息｜⚠️非美居民預扣30%股息稅',
-    'SPYD': '🟢季配高息｜⚠️非美居民預扣30%股息稅',
-    'HDV':  '🟢季配高息｜⚠️非美居民預扣30%股息稅',
-    'DGRO': '🟢股息成長｜⚠️非美居民預扣30%股息稅',
-    'TQQQ': '🔴3倍做多｜⚠️極高波動耗損・嚴禁長抱',
-    'SOXL': '🔴3倍半導體｜⚠️極高波動耗損・嚴禁長抱',
-    'UPRO': '🔴3倍標普｜⚠️波動耗損・僅宜短線波段',
-    'QLD':  '🟠2倍納指｜⚠️波動耗損・僅宜短線波段',
-    'IBIT': '🟣現貨BTC｜⚠️加密貨幣高波動風險',
-    '3416.HK': '🟡月息/備兌｜⚠️漲幅封頂・留意派息波動',
-    '3110.HK': '🟢港股高息｜⚠️留意成分股派息政策變動',
-    '3070.HK': '🟢港股高息｜⚠️留意成分股派息政策變動',
-    '3190.HK': '🟢港股高息｜⚠️留意成分股派息政策變動',
-    '7226.HK': '🟠2倍做多｜⚠️槓桿耗損・僅宜短線操作',
-    '7552.HK': '🔴2倍做空｜⚠️反向槓桿耗損・嚴控停損',
-    '7200.HK': '🟠2倍恒指｜⚠️槓桿耗損・僅宜短線操作',
-    '7500.HK': '🔴2倍反向｜⚠️反向槓桿耗損・嚴控停損',
-    '3042.HK': '🟣現貨BTC｜⚠️加密貨幣高波動風險',
+    'JEPI': '[月息/備兌] 漲幅封頂・留意30%股息稅',
+    'JEPQ': '[月息/備兌] 漲幅封頂・留意30%股息稅',
+    'DIVO': '[月息/備兌] 漲幅封頂・留意30%股息稅',
+    'QYLD': '[月息/備兌] 長期淨值易侵蝕・漲幅封頂',
+    'XYLD': '[月息/備兌] 長期淨值易侵蝕・漲幅封頂',
+    'TLTW': '[月息/備兌] 美債波動+漲幅封頂風險',
+    'SCHD': '[季配高息] 非美居民預扣30%股息稅',
+    'VYM':  '[季配高息] 非美居民預扣30%股息稅',
+    'SPYD': '[季配高息] 非美居民預扣30%股息稅',
+    'HDV':  '[季配高息] 非美居民預扣30%股息稅',
+    'DGRO': '[股息成長] 非美居民預扣30%股息稅',
+    'TQQQ': '[3倍做多] 極高波動耗損・嚴禁長抱',
+    'SOXL': '[3倍半導體] 極高波動耗損・嚴禁長抱',
+    'UPRO': '[3倍標普] 波動耗損・僅宜短線波段',
+    'QLD':  '[2倍納指] 波動耗損・僅宜短線波段',
+    'IBIT': '[現貨BTC] 加密貨幣高波動風險',
+    '3416.HK': '[月息/備兌] 漲幅封頂・留意派息波動',
+    '3110.HK': '[港股高息] 留意成分股派息政策變動',
+    '3070.HK': '[港股高息] 留意成分股派息政策變動',
+    '3190.HK': '[港股高息] 留意成分股派息政策變動',
+    '7226.HK': '[2倍做多] 槓桿耗損・僅宜短線操作',
+    '7552.HK': '[2倍做空] 反向槓桿耗損・嚴控停損',
+    '7200.HK': '[2倍恒指] 槓桿耗損・僅宜短線操作',
+    '7500.HK': '[2倍反向] 反向槓桿耗損・嚴控停損',
+    '3042.HK': '[現貨BTC] 加密貨幣高波動風險',
 }
-
 def get_etf_risk_note(symbol: str, info: dict, div_yield: float, is_hk: bool):
     if symbol in ETF_PRESET_TAGS:
         return ETF_PRESET_TAGS[symbol]
     name = str(info.get("shortName", "") + " " + info.get("longName", "")).lower()
     if any(k in name for k in ["covered call", "option income", "buywrite", "yieldmax", "備兌"]):
-        return "🟡備兌高息｜⚠️漲幅封頂・留意淨值侵蝕"
+        return "[備兌高息] 漲幅封頂・留意淨值侵蝕"
     if any(k in name for k in ["3x", "2x", "ultra", "leveraged", "daily", "兩倍", "反向"]):
-        return "🟠槓桿/反向｜⚠️波動耗損・僅宜短線波段"
+        return "[槓桿/反向] 波動耗損・僅宜短線波段"
     if div_yield >= 6.5:
         tax_msg = "留意派息可持續性" if is_hk else "預扣30%股息稅+淨值風險"
-        return f"🟡高息策略｜⚠️{tax_msg}"
+        return f"[高息策略] {tax_msg}"
     if div_yield >= 3.0 or any(k in name for k in ["dividend", "high yield", "高股息", "高息"]):
         tax_msg = "高息防禦配置" if is_hk else "非美居民預扣30%股息稅"
-        return f"🟢高股息｜⚠️{tax_msg}"
-    return "⚪寬基/板塊｜低內扣趨勢追蹤"
+        return f"[高股息] {tax_msg}"
+    return "[寬基/板塊] 低內扣趨勢追蹤"
 
 # ==================== 工具函式 ====================
 def retry(times=2, delay=0.7):
@@ -588,16 +587,15 @@ def evaluate_vcp_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_da
             row["投行共識"] = b["rec_str"]
             row["目標價"] = b["target_p"] if b["target_p"] > 0 else None
             row["目標空間(%)"] = b["upside_pct"]
-            row["ROE (%)"] = b["roe_val"]
+                        row["ROE (%)"] = b["roe_val"]
             row["本益比"] = b["pe_val"]
             row["負債比(%)"] = b["de_val"]
-            row["量能比(%)"] = int(vol_ratio)
-            row["跑贏大盤(%)"] = rs_vs_idx
-            row["公司名稱"] = b["info"].get("shortName", b["symbol"])
-            if is_hk:
-                row["每手股數"] = b["lot_size"]
-                row["每手入場費(HK$)"] = round(pivot_price * b["lot_size"], 0)
-
+        row["量能比(%)"] = int(vol_ratio)
+        row["跑贏大盤(%)"] = rs_vs_idx
+        row["公司名稱"] = b["info"].get("shortName", b["symbol"])
+        if is_hk:
+            row["每手股數"] = b["lot_size"]
+            row["每手入場費(HK$)"] = round(pivot_price * b["lot_size"], 0)
         rows.append(row)
 
     df = pd.DataFrame(rows)
@@ -862,7 +860,7 @@ target_display = active_row["目標價"] if (not is_etf and pd.notnull(active_ro
 col_right.subheader(f"📌 {selected_symbol}  {active_row.get('公司名稱', selected_symbol)}")
 if is_etf:
     r_note = active_row["特性與風險備註"]
-    if "🟡" in r_note or "🔴" in r_note or "🟠" in r_note:
+    if any(k in r_note for k in ["月息", "備兌", "槓桿", "反向", "高息", "股息稅"]):
         col_right.warning(f"**ETF 策略與風險提示**：{r_note}（殖利率：{active_row['殖利率(%)']}% ｜ 內扣費用率：{active_row['費用率(%)']}%）")
     else:
         col_right.info(f"**ETF 屬性**：{r_note}（殖利率：{active_row['殖利率(%)']}% ｜ 內扣費用率：{active_row['費用率(%)']}%）")
