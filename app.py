@@ -17,12 +17,12 @@ from functools import wraps
 
 # ==================== 頁面設定 ====================
 st.set_page_config(
-    page_title="美股 & 港股 VCP 與 ETF 多源量化交易終端機",
+    page_title="美股 & 港股 多策略量化與 ETF 交易終端機",
     page_icon="📈",
     layout="wide",
     initial_sidebar_state="expanded"
 )
-st.title("📈 美股 & 港股 VCP 與 ETF 實戰交易終端機（Pro 旗艦版）")
+st.title("📈 美股 & 港股 多策略量化與 ETF 交易終端機（Pro 旗艦版）")
 
 # ==================== 流量追蹤 ====================
 @st.cache_resource
@@ -162,7 +162,8 @@ def safe_float(val, default=0.0):
     try:
         if val is None or (isinstance(val, float) and np.isnan(val)):
             return default
-        return float(val)
+        res = float(val)
+        return default if np.isnan(res) or np.isinf(res) else res
     except Exception:
         return default
 
@@ -184,22 +185,24 @@ def get_market_regime(is_hk: bool):
     try:
         idx_hist = yf.Ticker(bench_ticker).history(period="1y")
         if len(idx_hist) >= 200:
-            close = idx_hist["Close"]
-            idx_close = close.iloc[-1]
-            idx_3m_ret = ((idx_close - close.iloc[-63]) / close.iloc[-63]) * 100
-            idx_above_50 = idx_close > close.rolling(50).mean().iloc[-1]
-            idx_above_200 = idx_close > close.rolling(200).mean().iloc[-1]
+            close = idx_hist["Close"].dropna()
+            idx_close = safe_float(close.iloc[-1])
+            idx_prev_63 = safe_float(close.iloc[-63])
+            if idx_prev_63 > 0:
+                idx_3m_ret = ((idx_close - idx_prev_63) / idx_prev_63) * 100
+            idx_above_50 = idx_close > safe_float(close.rolling(50).mean().iloc[-1])
+            idx_above_200 = idx_close > safe_float(close.rolling(200).mean().iloc[-1])
         vix_ticker = "^VHSI" if is_hk else "^VIX"
         vix_hist = yf.Ticker(vix_ticker).history(period="5d")
         if not vix_hist.empty:
-            vix_val = round(vix_hist["Close"].iloc[-1], 2)
+            vix_val = round(safe_float(vix_hist["Close"].iloc[-1], 18.0), 2)
         if not is_hk:
             tnx_hist = yf.Ticker("^TNX").history(period="5d")
             if not tnx_hist.empty:
-                tnx_val = round(tnx_hist["Close"].iloc[-1], 2)
+                tnx_val = round(safe_float(tnx_hist["Close"].iloc[-1], 4.2), 2)
     except Exception:
         pass
-    return round(idx_3m_ret, 2), vix_val, tnx_val, idx_above_50, idx_above_200
+    return round(safe_float(idx_3m_ret), 2), vix_val, tnx_val, idx_above_50, idx_above_200
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_major_indices(hk_mode: bool):
@@ -346,7 +349,7 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, is_etf: bo
     if hist is None or len(hist) < 150:
         return None
     price = safe_float(hist["Close"].iloc[-1])
-    if not is_etf and ((not is_hk and price < 15) or (is_hk and price < 1.0)):
+    if price <= 0 or (not is_etf and ((not is_hk and price < 15) or (is_hk and price < 1.0))):
         return None
     ticker = yf.Ticker(symbol)
     info = {}
@@ -451,83 +454,158 @@ def load_raw_market_data(is_hk: bool, is_etf: bool, extra_tickers: tuple, fh_key
                     failed_symbols.append(futures[future])
                     continue
     return bundles, regime, failed_symbols
-# ==================== VCP / ETF 趨勢動能評分 ====================
-def evaluate_vcp_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_days,
-                         contraction_ratio, max_high_dist, is_hk, is_etf):
+# ==================== 多策略選股評分引擎 ====================
+def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_days,
+                              contraction_ratio, max_high_dist, is_hk, is_etf, strategy_mode):
     rows = []
     for b in bundles:
         hist = b["hist"]
         close, high, low, vol = hist["Close"], hist["High"], hist["Low"], hist["Volume"]
-        price = b["price"]
-        ret_1m = round(((close.iloc[-1] - close.iloc[-21]) / close.iloc[-21]) * 100, 1)
-        ret_3m = round(((close.iloc[-1] - close.iloc[-63]) / close.iloc[-63]) * 100, 1)
-        rs_vs_idx = round(ret_3m - bench_ret, 2)
-        sma20 = close.rolling(20).mean().iloc[-1]
-        sma50 = close.rolling(50).mean().iloc[-1]
-        sma150 = close.rolling(150).mean().iloc[-1]
-        sma200 = close.rolling(200).mean().iloc[-1]
-        sma200_prev = close.rolling(200).mean().iloc[-20]
-        high_52w = high.max()
-        dist_from_high = ((high_52w - price) / high_52w) * 100
-        range_t1 = (high.iloc[-60:-30].max() - low.iloc[-60:-30].min()) / close.iloc[-60:-30].mean()
-        range_t2 = (high.iloc[-30:-10].max() - low.iloc[-30:-10].min()) / close.iloc[-30:-10].mean()
-        range_t3 = (high.iloc[-10:].max() - low.iloc[-10:].min()) / close.iloc[-10:].mean()
-        vol_ratio = round((vol.iloc[-5:].mean() / vol.iloc[-50:].mean()) * 100, 0)
+        price = safe_float(b["price"])
+        if price <= 0 or len(close) < 150:
+            continue
+        c_21 = safe_float(close.iloc[-21], price)
+        c_63 = safe_float(close.iloc[-63], price)
+        ret_1m = round(((price - c_21) / c_21) * 100, 1) if c_21 > 0 else 0.0
+        ret_3m = round(((price - c_63) / c_63) * 100, 1) if c_63 > 0 else 0.0
+        rs_vs_idx = round(safe_float(ret_3m - bench_ret), 2)
+        sma20 = safe_float(close.rolling(20).mean().iloc[-1], price)
+        sma50 = safe_float(close.rolling(50).mean().iloc[-1], price)
+        sma150 = safe_float(close.rolling(150).mean().iloc[-1], price)
+        sma200 = safe_float(close.rolling(200).mean().iloc[-1], price)
+        sma200_prev = safe_float(close.rolling(200).mean().iloc[-20], sma200)
+        high_52w = safe_float(high.max(), price)
+        dist_from_high = ((high_52w - price) / high_52w) * 100 if high_52w > 0 else 100.0
+        v_50 = safe_float(vol.iloc[-50:].mean(), 1.0)
+        vol_ratio = round((safe_float(vol.iloc[-5:].mean()) / v_50) * 100, 0) if v_50 > 0 else 100.0
+
+        # VCP 波動收縮計算
+        c_60_30 = safe_float(close.iloc[-60:-30].mean(), price)
+        c_30_10 = safe_float(close.iloc[-30:-10].mean(), price)
+        c_10 = safe_float(close.iloc[-10:].mean(), price)
+        range_t1 = (safe_float(high.iloc[-60:-30].max()) - safe_float(low.iloc[-60:-30].min())) / c_60_30
+        range_t2 = (safe_float(high.iloc[-30:-10].max()) - safe_float(low.iloc[-30:-10].min())) / c_30_10
+        range_t3 = (safe_float(high.iloc[-10:].max()) - safe_float(low.iloc[-10:].min())) / c_10
         is_contracted = (range_t2 > 0 and range_t3 < (range_t2 * contraction_ratio) and range_t2 <= (range_t1 * 1.15))
         is_vol_dry = (vol_ratio <= 85)
-        vcp_score = 0
-        if price > sma50 > sma150 and price > sma200:
-            vcp_score += 1
-        if sma200 > sma200_prev:
-            vcp_score += 1
-        if dist_from_high <= max_high_dist:
-            vcp_score += 1
-        if is_etf:
-            if price > sma20:
-                vcp_score += 1
+
+        # 口袋支點計算 (近3日內有上漲日成交量 > 過去10日最大下跌日成交量)
+        recent_13 = hist.iloc[-13:]
+        down_vols = recent_13[recent_13["Close"] < recent_13["Close"].shift(1)]["Volume"]
+        max_down_vol = safe_float(down_vols.max(), 0.0) if not down_vols.empty else 0.0
+        last_3 = hist.iloc[-3:]
+        up_days_3 = last_3[last_3["Close"] > last_3["Close"].shift(1)]
+        has_pocket_pivot = (not up_days_3.empty and max_down_vol > 0 and safe_float(up_days_3["Volume"].max()) > max_down_vol)
+
+        # 依策略模式計算 5 分制評分、建議買點與停損
+        score = 0
+        if "均線回踩" in strategy_mode:
+            if price > sma50 > sma150 and price > sma200:
+                score += 1
+            if sma200 > sma200_prev:
+                score += 1
             if rs_vs_idx > 0:
-                vcp_score += 1
-        else:
-            if is_contracted:
-                vcp_score += 1
-            if is_vol_dry:
-                vcp_score += 1
-        vcp_status = f"🔥 強勢 ({vcp_score}/5)" if vcp_score >= 4 else (f"👀 觀察 ({vcp_score}/5)" if vcp_score == 3 else f"一般 ({vcp_score}/5)")
-        pivot_price = round(high.iloc[-pivot_days:].max(), 2)
-        stop_loss = round(low.iloc[-pivot_days:].min() * 0.99, 2)
-        dist_to_pivot = round(((pivot_price - price) / price) * 100, 2)
-        risk_per_share = max(pivot_price - stop_loss, 0.05)
-        stop_loss_pct = round((risk_per_share / pivot_price) * 100, 1)
-        raw_shares = min(int(max_risk_amt // risk_per_share), int(max_pos_cap // pivot_price))
+                score += 1
+            near_sma20 = abs(price - sma20) / sma20 <= 0.025
+            near_sma50 = abs(price - sma50) / sma50 <= 0.03
+            if near_sma20 or near_sma50:
+                score += 1
+            if vol_ratio <= 90:
+                score += 1
+            support_ma = sma20 if near_sma20 or price >= sma20 else sma50
+            buy_price = round(support_ma, 2)
+            stop_loss = round(support_ma * 0.96, 2)
+        elif "口袋支點" in strategy_mode:
+            if price > sma50 and price > sma200:
+                score += 1
+            if sma200 > sma200_prev:
+                score += 1
+            if dist_from_high <= max_high_dist:
+                score += 1
+            if has_pocket_pivot:
+                score += 1
+            if rs_vs_idx > 0:
+                score += 1
+            buy_price = round(price * 1.005, 2)
+            stop_loss = round(safe_float(low.iloc[-10:].min(), price * 0.93) * 0.99, 2)
+        elif "品質價值" in strategy_mode:
+            if price > sma200:
+                score += 1
+            if sma200 > sma200_prev:
+                score += 1
+            if is_etf:
+                if b["div_yield"] >= 3.0:
+                    score += 1
+                if 0 < b["exp_ratio"] <= 0.45:
+                    score += 1
+                if ret_3m > 0:
+                    score += 1
+            else:
+                if b["roe_val"] >= 15.0:
+                    score += 1
+                if 0 < b["pe_val"] <= 28.0:
+                    score += 1
+                if b["de_val"] <= 100.0:
+                    score += 1
+            buy_price = round(price, 2)
+            stop_loss = round(min(sma200, price * 0.92), 2)
+        else:  # 預設 VCP 突破模式
+            if price > sma50 > sma150 and price > sma200:
+                score += 1
+            if sma200 > sma200_prev:
+                score += 1
+            if dist_from_high <= max_high_dist:
+                score += 1
+            if is_etf:
+                if price > sma20:
+                    score += 1
+                if rs_vs_idx > 0:
+                    score += 1
+            else:
+                if is_contracted:
+                    score += 1
+                if is_vol_dry:
+                    score += 1
+            buy_price = round(safe_float(high.iloc[-pivot_days:].max(), price), 2)
+            stop_loss = round(safe_float(low.iloc[-pivot_days:].min(), price * 0.92) * 0.99, 2)
+        rating_str = f"🔥 強勢 ({score}/5)" if score >= 4 else (f"👀 觀察 ({score}/5)" if score == 3 else f"一般 ({score}/5)")
+        dist_to_buy = round(((buy_price - price) / price) * 100, 2)
+        risk_per_share = max(buy_price - stop_loss, 0.05)
+        stop_loss_pct = round((risk_per_share / buy_price) * 100, 1) if buy_price > 0 else 5.0
+        raw_shares = min(int(max_risk_amt // risk_per_share), int(max_pos_cap // buy_price)) if buy_price > 0 else 0
         if is_hk:
             lot = b["lot_size"]
             max_lots = raw_shares // lot
-            if max_lots < 1 and pivot_price * lot <= max_pos_cap:
+            if max_lots < 1 and buy_price * lot <= max_pos_cap:
                 max_lots = 1
             suggested_shares = max(0, max_lots * lot)
         else:
             suggested_shares = max(0, raw_shares)
+
+        if has_pocket_pivot and is_contracted:
+            sig_tag = "⚡口袋支點+收斂"
+        elif has_pocket_pivot:
+            sig_tag = "⚡口袋支點"
+        elif is_contracted and is_vol_dry:
+            sig_tag = "🎯 VCP雙收斂"
+        elif abs(price - sma20) / sma20 <= 0.025:
+            sig_tag = "🧲 回踩20日線"
+        else:
+            sig_tag = "➖ 趨勢運行"
+
         row = {
             "股票代號": b["symbol"],
-            "趨勢評級" if is_etf else "VCP評級": vcp_status,
-            "VCP分數": vcp_score,
+            "策略評級": rating_str,
+            "策略分數": score,
+            "型態訊號": sig_tag,
             "目前股價": round(price, 2),
-            "樞紐買點": pivot_price,
-            "距買點(%)": dist_to_pivot,
+            "建議買點": buy_price,
+            "距買點(%)": dist_to_buy,
             "建議停損": stop_loss,
             "停損幅度(%)": stop_loss_pct,
             "建議股數": suggested_shares,
         }
         if is_etf:
-            if is_contracted and is_vol_dry:
-                vcp_tag = "🎯 兼具VCP雙收斂"
-            elif is_contracted:
-                vcp_tag = "📐 波動收窄中"
-            elif is_vol_dry:
-                vcp_tag = "🔇 成交量萎縮"
-            else:
-                vcp_tag = "➖ 趨勢運行"
-            row["VCP型態"] = vcp_tag
             row["特性與風險備註"] = b["risk_note"]
             row["殖利率(%)"] = b["div_yield"]
             row["費用率(%)"] = b["exp_ratio"]
@@ -545,15 +623,18 @@ def evaluate_vcp_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_da
         row["公司名稱"] = b["info"].get("shortName", b["symbol"])
         if is_hk:
             row["每手股數"] = b["lot_size"]
-            row["每手入場費(HK$)"] = round(pivot_price * b["lot_size"], 0)
+            row["每手入場費(HK$)"] = round(buy_price * b["lot_size"], 0)
         rows.append(row)
+
     df = pd.DataFrame(rows)
     if not df.empty and "跑贏大盤(%)" in df.columns:
-        ranks = df["跑贏大盤(%)"].rank(ascending=False, method="min").astype(int)
+        df["跑贏大盤(%)"] = pd.to_numeric(df["跑贏大盤(%)"], errors="coerce").fillna(0.0)
+        ranks = df["跑贏大盤(%)"].rank(ascending=False, method="min").fillna(999).astype(int)
         df["RS排名"] = ranks.apply(lambda x: f"前{x}名" if x <= 30 else f"第{x}名")
     return df
+
 # ==================== Sidebar ====================
-st.sidebar.header("🌐 選擇交易市場與資產")
+st.sidebar.header("🌐 1. 選擇交易市場與資產")
 market_choice = st.sidebar.radio(
     "切換掃描版面",
     ["🇺🇸 美股個股 (USD)", "🇭🇰 港股個股 (HKD)", "🇺🇸 美股 ETF (USD)", "🇭🇰 港股 ETF (HKD)"]
@@ -561,8 +642,19 @@ market_choice = st.sidebar.radio(
 is_hk = "港股" in market_choice
 is_etf = "ETF" in market_choice
 curr_sym = "HK$" if is_hk else "$"
+
+st.sidebar.header("🎯 2. 選擇量化選股型態")
+strategy_mode = st.sidebar.selectbox(
+    "切換選股策略（0秒瞬切）",
+    [
+        "🔥 VCP 波動收縮突破",
+        "🧲 強勢股均線回踩低吸 (Pullback)",
+        "⚡ 口袋支點早鳥卡位 (Pocket Pivot)",
+        "💎 高 ROE 品質價值 (Quality Value)"
+    ]
+)
 st.sidebar.divider()
-st.sidebar.header("🎛️ 交易決策控制台")
+st.sidebar.header("🎛️ 3. 交易決策控制台")
 custom_input = st.sidebar.text_input(
     "➕ 額外港股代號（如 700, 3416）" if is_hk else "➕ 額外美股代號（逗號分隔）",
     placeholder="例如: 2800, 3416, 700" if is_hk else "例如: TSLY, NVDY, SMH"
@@ -585,9 +677,9 @@ ai_mode = st.sidebar.selectbox("🤖 AI 極速分析師模式", [
 ])
 with st.sidebar.expander("📐 技術與型態引擎參數", expanded=False):
     pivot_days = st.slider("樞紐突破與停損觀察天數", 10, 30, 15, 5)
-    contraction_ratio = st.slider("波動收縮嚴格度 (個股專用)", 0.50, 0.95, 0.75, 0.05)
+    contraction_ratio = st.slider("波動收縮嚴格度 (VCP專用)", 0.50, 0.95, 0.75, 0.05)
     max_high_dist = st.slider("距 52 週高點最大距離 (%)", 15, 50, 25, 5)
-    vcp_filter = st.radio("趨勢 / 型態評級篩選", [
+    vcp_filter = st.radio("策略評級篩選", [
         "全部顯示 (依評分排序)",
         "僅顯示 🔥 強勢符合 (4~5分)",
         "顯示 👀 觀察中以上 (3~5分)"
@@ -639,8 +731,8 @@ else:
 idx_cols = st.columns(5)
 for col, (i_name, i_val, i_delta) in zip(idx_cols, get_major_indices(is_hk)):
     col.metric(i_name, i_val, i_delta)
-df = evaluate_vcp_dynamic(bundles, bench_3m, max_risk_amt, max_pos_cap, pivot_days,
-                          contraction_ratio, max_high_dist, is_hk, is_etf)
+df = evaluate_strategy_dynamic(bundles, bench_3m, max_risk_amt, max_pos_cap, pivot_days,
+                               contraction_ratio, max_high_dist, is_hk, is_etf, strategy_mode)
 # ==================== 條件篩選 ====================
 filtered_df = df.copy()
 if is_etf:
@@ -666,21 +758,21 @@ if is_hk:
 if only_beat_spy and "跑贏大盤(%)" in filtered_df.columns:
     mask = filtered_df["股票代號"].isin(custom_list) | (mask & (filtered_df["跑贏大盤(%)"] > 0))
 if "強勢符合" in vcp_filter:
-    mask = mask & (filtered_df["VCP分數"] >= 4)
+    mask = mask & (filtered_df["策略分數"] >= 4)
 elif "觀察中" in vcp_filter:
-    mask = mask & (filtered_df["VCP分數"] >= 3)
+    mask = mask & (filtered_df["策略分數"] >= 3)
 
-filtered_df = filtered_df[mask].sort_values(by=["VCP分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True)
+filtered_df = filtered_df[mask].sort_values(by=["策略分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True)
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("掃描優質池", f"{len(df)} 檔")
 c2.metric("符合條件", f"{len(filtered_df)} 檔")
-c3.metric("🔥 強勢符合 (4~5分)", f"{len(filtered_df[filtered_df['VCP分數'] >= 4])} 檔")
+c3.metric("🔥 強勢符合 (4~5分)", f"{len(filtered_df[filtered_df['策略分數'] >= 4])} 檔")
 c4.metric(f"{idx_label} 近3月", f"{bench_3m}%")
 st.divider()
 
 # ==================== 主介面 ====================
 col_left, col_right = st.columns([1.08, 0.92])
-active_tags = [f"單股倉位≤{max_pos_pct}%", f"停損≤{max_stop_pct}%"]
+active_tags = [f"策略:{strategy_mode.split()[1]}", f"倉位≤{max_pos_pct}%", f"停損≤{max_stop_pct}%"]
 if is_etf:
     active_tags += [f"殖利率≥{min_yield}%"]
     if max_exp_ratio > 0:
@@ -699,16 +791,16 @@ if "全部" not in vcp_filter:
     active_tags.append("評分≥4" if "強勢" in vcp_filter else "評分≥3")
 
 col_left.caption("🏷️ **目前啟用濾網**：" + " ｜ ".join(active_tags))
-display_df = filtered_df.drop(columns=["VCP分數"]) if not filtered_df.empty else pd.DataFrame()
+display_df = filtered_df.drop(columns=["策略分數"]) if not filtered_df.empty else pd.DataFrame()
 col_left.subheader("📋 精選名單（點擊列 → 右側同步切換）")
 if display_df.empty:
     col_left.warning("⚠️ 篩選條件過嚴，暫無符合標的。已顯示前15名供參考。")
-    table_source = df.drop(columns=["VCP分數"]).head(15).reset_index(drop=True)
+    table_source = df.drop(columns=["策略分數"]).head(15).reset_index(drop=True)
 else:
     table_source = display_df
 
 fmt_dict = {
-    "目前股價": "{:.2f}", "樞紐買點": "{:.2f}", "建議停損": "{:.2f}",
+    "目前股價": "{:.2f}", "建議買點": "{:.2f}", "建議停損": "{:.2f}",
     "量能比(%)": "{:.0f}", "跑贏大盤(%)": "{:.1f}",
     "距買點(%)": "{:.2f}", "停損幅度(%)": "{:.1f}"
 }
@@ -721,7 +813,7 @@ else:
     })
 styled_df = table_source.style.apply(
     lambda r: [
-        "background-color: #d4edda; color: #155724; font-weight: bold;" if (c == "距買點(%)" and r[c] <= 2.5)
+        "background-color: #d4edda; color: #155724; font-weight: bold;" if (c == "距買點(%)" and abs(r[c]) <= 2.5)
         else ("background-color: #f8d7da; color: #721c24; font-weight: bold;" if (c == "停損幅度(%)" and r[c] > 10.0) else "")
         for c in r.index
     ], axis=1
@@ -729,7 +821,7 @@ styled_df = table_source.style.apply(
 col_cfg = {
     "距買點(%)": st.column_config.NumberColumn("距買點(%)", format="%.2f%%"),
     "目前股價": st.column_config.NumberColumn("目前股價", format=f"{curr_sym}%.2f"),
-    "樞紐買點": st.column_config.NumberColumn("樞紐買點", format=f"{curr_sym}%.2f"),
+    "建議買點": st.column_config.NumberColumn("建議買點", format=f"{curr_sym}%.2f"),
     "建議停損": st.column_config.NumberColumn("建議停損", format=f"{curr_sym}%.2f"),
 }
 if is_etf:
@@ -745,11 +837,11 @@ table_event = col_left.dataframe(
 output = BytesIO()
 with pd.ExcelWriter(output, engine="openpyxl") as writer:
     table_source.to_excel(writer, sheet_name="精選交易決策名單", index=False)
-    df.drop(columns=["VCP分數"]).to_excel(writer, sheet_name="全市場掃描總表", index=False)
+    df.drop(columns=["策略分數"]).to_excel(writer, sheet_name="全市場掃描總表", index=False)
 mkt_tag = ("港股ETF" if is_hk else "美股ETF") if is_etf else ("港股" if is_hk else "美股")
 col_left.download_button(
     "📥 下載 Excel 交易風控報表", data=output.getvalue(),
-    file_name=f"{mkt_tag}_{pivot_days}日樞紐.xlsx",
+    file_name=f"{mkt_tag}_{strategy_mode.split()[1]}.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     type="primary", use_container_width=True
 )
@@ -771,7 +863,7 @@ else:
     active_row = df.iloc[0]
 
 selected_symbol = active_row["股票代號"]
-p_buy = float(active_row["樞紐買點"])
+p_buy = float(active_row["建議買點"])
 p_stop = float(active_row["建議停損"])
 s_shares = int(active_row["建議股數"])
 total_cost = round(p_buy * s_shares, 2)
@@ -787,20 +879,19 @@ if is_etf:
     else:
         col_right.info(f"**ETF 屬性**：{r_note}（殖利率：{active_row['殖利率(%)']}% ｜ 內扣費用率：{active_row['費用率(%)']}%）")
 m1, m2, m3, m4 = col_right.columns(4)
-m1.metric("突破買進價", f"{curr_sym}{p_buy}")
+m1.metric("建議買進價", f"{curr_sym}{p_buy}")
 m2.metric("防守停損價", f"{curr_sym}{p_stop}", f"-{active_row['停損幅度(%)']}%", delta_color="inverse")
 m3.metric("建議股數", f"{s_shares}", f"佔總資金 {pos_weight}%")
 m4.metric("預計投入", f"{curr_sym}{total_cost:,.0f}")
 if is_hk and total_cost > 0:
     est_fee = round(total_cost * 0.0028 + 30, 1)
     col_right.caption(f"🧾 港股交易成本粗估：約 **HK${est_fee:,.1f}**（印花稅+佣金）")
-score_col = "趨勢評級" if is_etf else "VCP評級"
 extra_plan = (
     f"屬性: {active_row['特性與風險備註']} | 殖利率: {active_row['殖利率(%)']}% | 費用率: {active_row['費用率(%)']}%"
     if is_etf else f"目標: {curr_sym}{target_display} ({active_row.get('目標空間(%)', 0)}%)"
 )
 plan_text = (
-    f"【{mkt_tag}交易計畫】{selected_symbol} ({active_row.get('公司名稱', selected_symbol)}) | 評級: {active_row[score_col]}\n"
+    f"【{mkt_tag}｜{strategy_mode.split()[1]}】{selected_symbol} ({active_row.get('公司名稱', selected_symbol)}) | 評級: {active_row['策略評級']}\n"
     f"買點: {curr_sym}{p_buy} | 停損: {curr_sym}{p_stop} (-{active_row['停損幅度(%)']}%) | {extra_plan}\n"
     f"建議股數: {s_shares} | 投入: {curr_sym}{total_cost:,.0f} (佔本金 {pos_weight}%)"
 )
@@ -810,6 +901,7 @@ with col_right.expander("📋 一鍵複製交易計畫", expanded=False):
 # K線圖
 hist = hist_map.get(selected_symbol)
 hist = yf.Ticker(selected_symbol).history(period="1y") if (hist is None or hist.empty) else hist.copy()
+hist["SMA20"] = hist["Close"].rolling(20).mean()
 hist["SMA50"] = hist["Close"].rolling(50).mean()
 hist["SMA150"] = hist["Close"].rolling(150).mean()
 hist["SMA200"] = hist["Close"].rolling(200).mean()
@@ -822,8 +914,9 @@ hist["RSI"] = 100 - (100 / (1 + (gain / loss)))
 recent_vol_surge = hist.iloc[-3:][hist.iloc[-3:]["Volume"] >= hist.iloc[-3:]["Vol_15x"]]
 
 fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.64, 0.18, 0.18],
-                    subplot_titles=(f"{selected_symbol} 樞紐 {curr_sym}{p_buy} / 停損 {curr_sym}{p_stop}", "成交量 (含1.5倍放量線)", "RSI(14)"))
+                    subplot_titles=(f"{selected_symbol} 建議買點 {curr_sym}{p_buy} / 停損 {curr_sym}{p_stop}", "成交量 (含1.5倍放量線)", "RSI(14)"))
 fig.add_trace(go.Candlestick(x=hist.index, open=hist["Open"], high=hist["High"], low=hist["Low"], close=hist["Close"], name="K線"), row=1, col=1)
+fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA20"], mode="lines", name="20", line=dict(color="purple", width=1, dash="dot")), row=1, col=1)
 fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA50"], mode="lines", name="50", line=dict(color="orange", width=1.4)), row=1, col=1)
 fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA150"], mode="lines", name="150", line=dict(color="green", width=1.4)), row=1, col=1)
 fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA200"], mode="lines", name="200", line=dict(color="blue", width=2)), row=1, col=1)
@@ -852,18 +945,18 @@ with col_right.expander(f"📰 {selected_symbol} 最新新聞", expanded=False):
 
 # ==================== AI 量化分析師 ====================
 st.divider()
-st.subheader(f"🤖 AI 量化分析師｜{selected_symbol}")
+st.subheader(f"🤖 AI 量化分析師｜{selected_symbol}（{strategy_mode.split()[1]}）")
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 q1, q2, q3 = st.columns(3)
 quick_prompt = None
 if q1.button(f"🔍 深度健檢 {selected_symbol}", use_container_width=True):
     quick_prompt = (
-        f"請深度評估 {selected_symbol} 的ETF趨勢強度、成分板塊動能、殖利率與費用率性價比，並詳細分析其結構性風險（如備兌漲幅封頂、淨值侵蝕或30%股息稅）。"
-        if is_etf else f"請深度評估 {selected_symbol} 的VCP型態、RS排名、投行目標價、財務與大盤環境，分析突破勝率與主要風險。"
+        f"請結合【{strategy_mode}】策略，深度評估 {selected_symbol} 的趨勢強度、殖利率與費用率性價比，並詳細分析其結構性風險（如備兌漲幅封頂、淨值侵蝕或30%股息稅）。"
+        if is_etf else f"請結合【{strategy_mode}】策略，深度評估 {selected_symbol} 的型態訊號、RS排名、投行目標價、財務與大盤環境，分析進場勝率與主要風險。"
     )
 if q2.button("📐 設計分批進出計畫", use_container_width=True):
-    quick_prompt = f"假設在 {curr_sym}{p_buy} 買進 {s_shares} 股（佔資金{pos_weight}%），停損 {curr_sym}{p_stop}，請設計買進確認、分批停利與移動停損計畫。"
+    quick_prompt = f"在【{strategy_mode}】策略下，假設在 {curr_sym}{p_buy} 買進 {s_shares} 股（佔資金{pos_weight}%），停損 {curr_sym}{p_stop}，請設計買進確認、分批停利與移動停損計畫。"
 if q3.button("🗑️ 清除對話", use_container_width=True):
     st.session_state.chat_history = []
     st.rerun()
@@ -887,19 +980,19 @@ st.chat_message("user").markdown(active_prompt)
 news_summary = "；".join(n.get("headline", "") for n in news_list) if news_list else "無近期新聞"
 if is_etf:
     stock_context = (
-        f"你是專業{'港股' if is_hk else '美股'}ETF量化與資產配置分析師，請用繁體中文清楚回答。"
+        f"你是專業{'港股' if is_hk else '美股'}ETF量化與資產配置分析師，請用繁體中文清楚回答。目前策略：{strategy_mode}。"
         f"市場：{market_banner}。標的：{selected_symbol}（{active_row.get('公司名稱', selected_symbol)}）。"
-        f"策略與風險屬性：{active_row['特性與風險備註']}。趨勢評級：{active_row['趨勢評級']}，RS：{active_row.get('RS排名', 'N/A')}。"
+        f"策略與風險屬性：{active_row['特性與風險備註']}。評級：{active_row['策略評級']}，訊號：{active_row['型態訊號']}，RS：{active_row.get('RS排名', 'N/A')}。"
         f"近1月報酬{active_row['近1月(%)']}%，近3月報酬{active_row['近3月(%)']}%，跑贏大盤{active_row.get('跑贏大盤(%)', 0)}%。"
         f"殖利率{active_row['殖利率(%)']}%，內扣費用率{active_row['費用率(%)']}%。"
-        f"現價{curr_sym}{active_row['目前股價']}，買點{curr_sym}{p_buy}，停損{curr_sym}{p_stop}（-{active_row['停損幅度(%)']}%），建議{s_shares}股（{pos_weight}%部位）。新聞：{news_summary}。"
+        f"現價{curr_sym}{active_row['目前股價']}，建議買點{curr_sym}{p_buy}，停損{curr_sym}{p_stop}（-{active_row['停損幅度(%)']}%），建議{s_shares}股（{pos_weight}%部位）。新聞：{news_summary}。"
     )
 else:
     stock_context = (
-        f"你是專業{'港股' if is_hk else '美股'}VCP量化分析師，請用繁體中文清楚回答。"
+        f"你是專業{'港股' if is_hk else '美股'}多策略量化分析師，請用繁體中文清楚回答。目前策略：{strategy_mode}。"
         f"市場：{market_banner}。標的：{selected_symbol}（{active_row.get('公司名稱', selected_symbol)}）。"
-        f"VCP：{active_row['VCP評級']}，RS：{active_row.get('RS排名', 'N/A')}，量能比{active_row.get('量能比(%)', 0)}%，跑贏大盤{active_row.get('跑贏大盤(%)', 0)}%。"
-        f"現價{curr_sym}{active_row['目前股價']}，買點{curr_sym}{p_buy}（距{active_row['距買點(%)']}%），"
+        f"評級：{active_row['策略評級']}，訊號：{active_row['型態訊號']}，RS：{active_row.get('RS排名', 'N/A')}，量能比{active_row.get('量能比(%)', 0)}%，跑贏大盤{active_row.get('跑贏大盤(%)', 0)}%。"
+        f"現價{curr_sym}{active_row['目前股價']}，建議買點{curr_sym}{p_buy}（距{active_row['距買點(%)']}%），"
         f"停損{curr_sym}{p_stop}（-{active_row['停損幅度(%)']}%），建議{s_shares}股（{pos_weight}%部位）。"
         f"投行：{active_row.get('投行共識', 'N/A')}，目標{curr_sym}{target_display}（空間{active_row.get('目標空間(%)', 0)}%）。"
         f"ROE {active_row.get('ROE (%)', 0)}%，本益比{active_row.get('本益比', 0)}，負債{active_row.get('負債比(%)', 0)}%。新聞：{news_summary}。"
