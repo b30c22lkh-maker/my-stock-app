@@ -22,6 +22,7 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
 st.title("📈 美股 & 港股 多策略量化與 ETF 交易終端機（Pro 旗艦版）")
 
 # ==================== 流量追蹤 ====================
@@ -36,11 +37,13 @@ if tracker["date"] != today_macau:
     tracker["date"] = today_macau
     tracker["daily_views"] = 0
     tracker["active_users"] = {}
+
 if "vid" not in st.session_state:
     st.session_state["vid"] = str(uuid.uuid4())
-    tracker["daily_views"] += 1
+tracker["daily_views"] += 1
 tracker["active_users"][st.session_state["vid"]] = now_ts
 tracker["active_users"] = {k: v for k, v in tracker["active_users"].items() if now_ts - v <= 300}
+
 st.sidebar.info(f"👁️ 今日瀏覽：{tracker['daily_views']} 次 ｜ 🟢 目前在線：{len(tracker['active_users'])} 人")
 
 # ==================== 核心股票與 ETF 池 ====================
@@ -54,6 +57,7 @@ US_CORE_CANDIDATES = [
     'SPGI', 'FICO', 'CAT', 'URI', 'PWR', 'ETN', 'VRT', 'GEV', 'GE', 'FIX',
     'XOM', 'COP', 'EOG', 'CEG', 'VST', 'NEE', 'TSM', 'ASML', 'AMD', 'MU'
 ]
+
 HK_CORE_CANDIDATES = [
     '0700.HK', '9988.HK', '3690.HK', '1810.HK', '1211.HK', '0981.HK', '2318.HK', '0388.HK',
     '0005.HK', '1299.HK', '0941.HK', '0883.HK', '0857.HK', '0386.HK', '1088.HK', '2899.HK',
@@ -66,14 +70,17 @@ HK_CORE_CANDIDATES = [
     '0968.HK', '0992.HK', '1038.HK', '1044.HK', '1113.HK', '1209.HK', '1347.HK', '1876.HK',
     '2313.HK', '2333.HK', '2388.HK', '2688.HK', '3328.HK', '3888.HK', '6862.HK', '9992.HK'
 ]
+
 US_ETF_CANDIDATES = [
     'SPY', 'QQQ', 'IWM', 'DIA', 'VOO', 'VTI',
     'XLK', 'SMH', 'SOXX', 'XLF', 'XLE', 'XLV', 'XLI', 'XLY', 'XLP', 'XLU', 'XLB', 'XLC',
     'ARKK', 'IBIT', 'GLD', 'SLV', 'TLT', 'IEF', 'HYG',
-    'JEPI', 'JEPQ', 'DIVO', 'QYLD', 'XYLD', 'TLTW',
+    'JEPI', 'JEPQ', 'DIVO', 'QYLD', 'XYLD', 'TLTW', 'QQQI', 'SPYI', 'SVOL',
     'SCHD', 'VYM', 'SPYD', 'HDV', 'DGRO',
-    'TQQQ', 'SOXL', 'UPRO', 'QLD'
+    'TQQQ', 'SOXL', 'UPRO', 'QLD',
+    'NVDY', 'TSLY', 'CONY', 'MSTY', 'AMDY', 'GOOY'  # YieldMax 系列
 ]
+
 HK_ETF_CANDIDATES = [
     '2800.HK', '3033.HK', '3032.HK', '2828.HK', '3067.HK',
     '2822.HK', '2823.HK', '3188.HK', '2801.HK', '3010.HK',
@@ -81,6 +88,7 @@ HK_ETF_CANDIDATES = [
     '2840.HK', '3042.HK', '3008.HK', '3191.HK', '2806.HK', '3069.HK',
     '7226.HK', '7552.HK', '7200.HK', '7500.HK'
 ]
+
 HK_LOT_MAP = {
     '0700.HK': 100, '9988.HK': 100, '3690.HK': 100, '1810.HK': 200, '1211.HK': 500,
     '0981.HK': 500, '2318.HK': 500, '0388.HK': 100, '0005.HK': 400, '1299.HK': 200,
@@ -105,6 +113,9 @@ ETF_PRESET_TAGS = {
     'QYLD': '[月息/備兌] 長期淨值易侵蝕・漲幅封頂',
     'XYLD': '[月息/備兌] 長期淨值易侵蝕・漲幅封頂',
     'TLTW': '[月息/備兌] 美債波動+漲幅封頂風險',
+    'QQQI': '[月息/備兌] NEOS 策略・留意淨值與稅務',
+    'SPYI': '[月息/備兌] NEOS 策略・留意淨值與稅務',
+    'SVOL': '[月息/波動率] 高息但波動大・留意結構風險',
     'SCHD': '[季配高息] 非美居民預扣30%股息稅',
     'VYM':  '[季配高息] 非美居民預扣30%股息稅',
     'SPYD': '[季配高息] 非美居民預扣30%股息稅',
@@ -115,6 +126,12 @@ ETF_PRESET_TAGS = {
     'UPRO': '[3倍標普] 波動耗損・僅宜短線波段',
     'QLD':  '[2倍納指] 波動耗損・僅宜短線波段',
     'IBIT': '[現貨BTC] 加密貨幣高波動風險',
+    'NVDY': '[YieldMax] 超高息・漲幅封頂+淨值侵蝕風險極高',
+    'TSLY': '[YieldMax] 超高息・漲幅封頂+淨值侵蝕風險極高',
+    'CONY': '[YieldMax] 超高息・漲幅封頂+淨值侵蝕風險極高',
+    'MSTY': '[YieldMax] 超高息・漲幅封頂+淨值侵蝕風險極高',
+    'AMDY': '[YieldMax] 超高息・漲幅封頂+淨值侵蝕風險極高',
+    'GOOY': '[YieldMax] 超高息・漲幅封頂+淨值侵蝕風險極高',
     '3416.HK': '[月息/備兌] 漲幅封頂・留意派息波動',
     '3110.HK': '[港股高息] 留意成分股派息政策變動',
     '3070.HK': '[港股高息] 留意成分股派息政策變動',
@@ -130,7 +147,7 @@ def get_etf_risk_note(symbol: str, info: dict, div_yield: float, is_hk: bool):
     if symbol in ETF_PRESET_TAGS:
         return ETF_PRESET_TAGS[symbol]
     name = str(info.get("shortName", "") + " " + info.get("longName", "")).lower()
-    if any(k in name for k in ["covered call", "option income", "buywrite", "yieldmax", "備兌"]):
+    if any(k in name for k in ["covered call", "option income", "buywrite", "yieldmax", "備兌", "neos"]):
         return "[備兌高息] 漲幅封頂・留意淨值侵蝕"
     if any(k in name for k in ["3x", "2x", "ultra", "leveraged", "daily", "兩倍", "反向"]):
         return "[槓桿/反向] 波動耗損・僅宜短線波段"
@@ -158,6 +175,7 @@ def retry(times=2, delay=0.7):
             raise last_exc
         return wrapper
     return decorator
+
 def safe_float(val, default=0.0):
     try:
         if val is None or (isinstance(val, float) and np.isnan(val)):
@@ -175,6 +193,13 @@ def get_latest_stmt_val(df: pd.DataFrame, keywords: list):
         return 0.0
     series = df.loc[matched[0]].dropna()
     return safe_float(series.iloc[0]) if len(series) > 0 else 0.0
+
+def calc_max_drawdown(close_series):
+    if close_series is None or len(close_series) < 20:
+        return 0.0
+    cummax = close_series.cummax()
+    drawdown = (close_series - cummax) / cummax
+    return round(abs(drawdown.min()) * 100, 1)
 
 # ==================== 市場狀態 ====================
 @st.cache_data(ttl=600, show_spinner=False)
@@ -250,6 +275,7 @@ def get_major_indices(hk_mode: bool):
         except Exception:
             res.append((name, "更新中", "0 (0.00%)"))
     return res
+
 # ==================== Finnhub ====================
 @st.cache_data(ttl=3600, show_spinner=False)
 @retry(times=2)
@@ -257,7 +283,7 @@ def get_finnhub_consensus(symbol: str, fh_key: str):
     if not fh_key or ".HK" in symbol:
         return "", 0.0
     try:
-        base = "https" + "://finnhub.io/api/v1"
+        base = "https://finnhub.io/api/v1"
         r1 = requests.get(f"{base}/stock/recommendation?symbol={symbol}&token={fh_key}", timeout=4).json()
         r2 = requests.get(f"{base}/stock/price-target?symbol={symbol}&token={fh_key}", timeout=4).json()
         rec_label = ""
@@ -280,7 +306,7 @@ def get_finnhub_news(symbol: str, fh_key: str):
     if not fh_key or ".HK" in symbol:
         return []
     try:
-        base = "https" + "://finnhub.io/api/v1"
+        base = "https://finnhub.io/api/v1"
         today = datetime.now().strftime("%Y-%m-%d")
         week_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
         data = requests.get(f"{base}/company-news?symbol={symbol}&from={week_ago}&to={today}&token={fh_key}", timeout=5).json()
@@ -303,11 +329,12 @@ def get_expanded_candidates(is_hk: bool, is_etf: bool, extra_tickers: list):
                 EquityQuery("gt", ["intradaymarketcap", 5_000_000_000]),
                 EquityQuery("gt", ["avgdailyvol3m", 500000]),
             ])
-            res = yf.screen(q, size=120, sortField="avgdailyvol3m", sortAsc=False)
+            res = yf.screen(q, size=100, sortField="avgdailyvol3m", sortAsc=False)
             hk_strong = [item.get("symbol") for item in res.get("quotes", []) if item.get("symbol")]
         except Exception:
             pass
-        return list(dict.fromkeys(extra_tickers + hk_strong + HK_CORE_CANDIDATES))[:180]
+        return list(dict.fromkeys(extra_tickers + hk_strong + HK_CORE_CANDIDATES))[:150]
+
     dark_horses, leaders, active_backup = [], [], []
     try:
         q_horse = EquityQuery("and", [
@@ -317,7 +344,7 @@ def get_expanded_candidates(is_hk: bool, is_etf: bool, extra_tickers: list):
             EquityQuery("gt", ["avgdailyvol3m", 350000]),
             EquityQuery("gt", ["quarterlyrevenuegrowth", 0.15]),
         ])
-        res1 = yf.screen(q_horse, size=80, sortField="avgdailyvol3m", sortAsc=False)
+        res1 = yf.screen(q_horse, size=60, sortField="avgdailyvol3m", sortAsc=False)
         dark_horses = [item.get("symbol") for item in res1.get("quotes", []) if item.get("symbol")]
     except Exception:
         pass
@@ -328,7 +355,7 @@ def get_expanded_candidates(is_hk: bool, is_etf: bool, extra_tickers: list):
             EquityQuery("gt", ["intradaymarketcap", 20_000_000_000]),
             EquityQuery("gt", ["avgdailyvol3m", 400000]),
         ])
-        res2 = yf.screen(q_lead, size=80, sortField="percentchange", sortAsc=False)
+        res2 = yf.screen(q_lead, size=60, sortField="percentchange", sortAsc=False)
         leaders = [item.get("symbol") for item in res2.get("quotes", []) if item.get("symbol")]
     except Exception:
         pass
@@ -339,11 +366,12 @@ def get_expanded_candidates(is_hk: bool, is_etf: bool, extra_tickers: list):
             EquityQuery("gt", ["intradaymarketcap", 1_000_000_000]),
             EquityQuery("gt", ["avgdailyvol3m", 300000]),
         ])
-        res3 = yf.screen(q_act, size=80, sortField="avgdailyvol3m", sortAsc=False)
+        res3 = yf.screen(q_act, size=60, sortField="avgdailyvol3m", sortAsc=False)
         active_backup = [item.get("symbol") for item in res3.get("quotes", []) if item.get("symbol")]
     except Exception:
         pass
-    return list(dict.fromkeys(extra_tickers + dark_horses + leaders + active_backup + US_CORE_CANDIDATES))[:180]
+    return list(dict.fromkeys(extra_tickers + dark_horses + leaders + active_backup + US_CORE_CANDIDATES))[:150]
+
 # ==================== 單檔 enrichment ====================
 def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, is_etf: bool, fh_key: str):
     if hist is None or len(hist) < 150:
@@ -365,6 +393,9 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, is_etf: bo
         lot_size = int(safe_float(info.get("lotSize"), 0))
         if lot_size <= 0:
             lot_size = HK_LOT_MAP.get(symbol, 100)
+
+    max_dd = calc_max_drawdown(hist["Close"])
+
     if is_etf:
         raw_exp = safe_float(info.get("netExpenseRatio") or info.get("annualReportExpenseRatio"))
         exp_ratio = round(raw_exp if raw_exp > 1 else raw_exp * 100, 2)
@@ -374,8 +405,9 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, is_etf: bo
         return {
             "symbol": symbol, "info": info, "price": price, "mcap": mcap,
             "lot_size": lot_size, "exp_ratio": exp_ratio, "div_yield": div_yield,
-            "risk_note": risk_note, "hist": hist,
+            "risk_note": risk_note, "hist": hist, "max_dd": max_dd,
         }
+
     roe_val = round(safe_float(info.get("returnOnEquity")) * 100, 2)
     pe_val = round(safe_float(info.get("trailingPE")), 2)
     de_val = round(safe_float(info.get("debtToEquity")), 2)
@@ -413,6 +445,7 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, is_etf: bo
         "symbol": symbol, "info": info, "price": price, "mcap": mcap,
         "lot_size": lot_size, "roe_val": roe_val, "pe_val": pe_val, "de_val": de_val,
         "rec_str": rec_str, "target_p": round(target_p, 2), "upside_pct": upside_pct, "hist": hist,
+        "max_dd": max_dd,
     }
 
 # ==================== 載入資料 ====================
@@ -441,7 +474,7 @@ def load_raw_market_data(is_hk: bool, is_etf: bool, extra_tickers: tuple, fh_key
                 failed_symbols.append(sym)
                 continue
         bundles = []
-        with ThreadPoolExecutor(max_workers=6) as executor:
+        with ThreadPoolExecutor(max_workers=4) as executor:  # 降低 worker 數量提升穩定性
             futures = {executor.submit(enrich_single_stock, s, valid_hists.get(s), is_hk, is_etf, fh_key): s for s in valid_hists}
             for future in as_completed(futures):
                 try:
@@ -453,7 +486,8 @@ def load_raw_market_data(is_hk: bool, is_etf: bool, extra_tickers: tuple, fh_key
                 except Exception:
                     failed_symbols.append(futures[future])
                     continue
-    return bundles, regime, failed_symbols
+        return bundles, regime, failed_symbols
+
 # ==================== 多策略選股評分引擎 ====================
 def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_days,
                               contraction_ratio, max_high_dist, is_hk, is_etf, strategy_mode):
@@ -483,13 +517,13 @@ def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, piv
         c_60_30 = safe_float(close.iloc[-60:-30].mean(), price)
         c_30_10 = safe_float(close.iloc[-30:-10].mean(), price)
         c_10 = safe_float(close.iloc[-10:].mean(), price)
-        range_t1 = (safe_float(high.iloc[-60:-30].max()) - safe_float(low.iloc[-60:-30].min())) / c_60_30
-        range_t2 = (safe_float(high.iloc[-30:-10].max()) - safe_float(low.iloc[-30:-10].min())) / c_30_10
-        range_t3 = (safe_float(high.iloc[-10:].max()) - safe_float(low.iloc[-10:].min())) / c_10
+        range_t1 = (safe_float(high.iloc[-60:-30].max()) - safe_float(low.iloc[-60:-30].min())) / c_60_30 if c_60_30 > 0 else 1
+        range_t2 = (safe_float(high.iloc[-30:-10].max()) - safe_float(low.iloc[-30:-10].min())) / c_30_10 if c_30_10 > 0 else 1
+        range_t3 = (safe_float(high.iloc[-10:].max()) - safe_float(low.iloc[-10:].min())) / c_10 if c_10 > 0 else 1
         is_contracted = (range_t2 > 0 and range_t3 < (range_t2 * contraction_ratio) and range_t2 <= (range_t1 * 1.15))
         is_vol_dry = (vol_ratio <= 85)
 
-        # 口袋支點計算 (近3日內有上漲日成交量 > 過去10日最大下跌日成交量)
+        # 口袋支點計算
         recent_13 = hist.iloc[-13:]
         down_vols = recent_13[recent_13["Close"] < recent_13["Close"].shift(1)]["Volume"]
         max_down_vol = safe_float(down_vols.max(), 0.0) if not down_vols.empty else 0.0
@@ -568,6 +602,7 @@ def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, piv
                     score += 1
             buy_price = round(safe_float(high.iloc[-pivot_days:].max(), price), 2)
             stop_loss = round(safe_float(low.iloc[-pivot_days:].min(), price * 0.92) * 0.99, 2)
+
         rating_str = f"🔥 強勢 ({score}/5)" if score >= 4 else (f"👀 觀察 ({score}/5)" if score == 3 else f"一般 ({score}/5)")
         dist_to_buy = round(((buy_price - price) / price) * 100, 2)
         risk_per_share = max(buy_price - stop_loss, 0.05)
@@ -604,6 +639,7 @@ def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, piv
             "建議停損": stop_loss,
             "停損幅度(%)": stop_loss_pct,
             "建議股數": suggested_shares,
+            "最大回撤(%)": b.get("max_dd", 0),
         }
         if is_etf:
             row["特性與風險備註"] = b["risk_note"]
@@ -618,9 +654,9 @@ def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, piv
             row["ROE (%)"] = b["roe_val"]
             row["本益比"] = b["pe_val"]
             row["負債比(%)"] = b["de_val"]
-        row["量能比(%)"] = int(vol_ratio)
-        row["跑贏大盤(%)"] = rs_vs_idx
-        row["公司名稱"] = b["info"].get("shortName", b["symbol"])
+            row["量能比(%)"] = int(vol_ratio)
+            row["跑贏大盤(%)"] = rs_vs_idx
+            row["公司名稱"] = b["info"].get("shortName", b["symbol"])
         if is_hk:
             row["每手股數"] = b["lot_size"]
             row["每手入場費(HK$)"] = round(buy_price * b["lot_size"], 0)
@@ -653,28 +689,34 @@ strategy_mode = st.sidebar.selectbox(
         "💎 高 ROE 品質價值 (Quality Value)"
     ]
 )
+
 st.sidebar.divider()
 st.sidebar.header("🎛️ 3. 交易決策控制台")
 custom_input = st.sidebar.text_input(
     "➕ 額外港股代號（如 700, 3416）" if is_hk else "➕ 額外美股代號（逗號分隔）",
-    placeholder="例如: 2800, 3416, 700" if is_hk else "例如: TSLY, NVDY, SMH"
+    placeholder="例如: 2800, 3416, 700" if is_hk else "例如: TSLY, NVDY, SMH, QQQI"
 )
 if is_hk:
     custom_list = [f"{t.strip().replace('.HK','').replace('.hk','').zfill(4)}.HK" for t in custom_input.split(",") if t.strip()]
 else:
     custom_list = [t.strip().upper() for t in custom_input.split(",") if t.strip()]
+
 max_lot_fee = st.sidebar.number_input("💰 港股每手入場費上限 (HK$)", 1000, 200000, 30000, 1000) if is_hk else 999999999
+
 if st.sidebar.button("🔄 強制刷新最新行情", use_container_width=True):
     st.cache_data.clear()
     st.rerun()
+
 or_key = st.secrets.get("OPENROUTER_API_KEY", "")
 gh_key = st.secrets.get("GITHUB_API_KEY", "")
 fh_key = "".join(c for c in str(st.secrets.get("FINNHUB_API_KEY", "")) if ord(c) < 128).strip()
+
 ai_mode = st.sidebar.selectbox("🤖 AI 極速分析師模式", [
     "⚡ 雙引擎極速接力 (GitHub GPT-4o-mini 優先 ➔ OpenRouter)",
     "僅使用 OpenRouter",
     "僅使用 GitHub Models (GPT-4o-mini)"
 ])
+
 with st.sidebar.expander("📐 技術與型態引擎參數", expanded=False):
     pivot_days = st.slider("樞紐突破與停損觀察天數", 10, 30, 15, 5)
     contraction_ratio = st.slider("波動收縮嚴格度 (VCP專用)", 0.50, 0.95, 0.75, 0.05)
@@ -684,6 +726,8 @@ with st.sidebar.expander("📐 技術與型態引擎參數", expanded=False):
         "僅顯示 🔥 強勢符合 (4~5分)",
         "顯示 👀 觀察中以上 (3~5分)"
     ])
+    near_buy_only = st.checkbox("僅顯示距買點 ≤ 3%", value=False)
+
 with st.sidebar.expander(f"🛡️ 資金與倉位風控 ({curr_sym})", expanded=True):
     default_capital = 200000 if is_hk else 30000
     total_portfolio = st.number_input(f"總投資本金 ({curr_sym})", 5000, 50000000, default_capital, 5000)
@@ -692,6 +736,7 @@ with st.sidebar.expander(f"🛡️ 資金與倉位風控 ({curr_sym})", expanded
     default_risk = 4000 if is_hk else 500
     max_risk_amt = st.number_input(f"單筆最大可承受虧損 ({curr_sym})", 50, 500000, default_risk, 100)
     max_stop_pct = st.slider("最大可接受停損幅度上限 (%)", 3, 25, 12, 1)
+
 if is_etf:
     with st.sidebar.expander("📊 ETF 篩選與高息濾網", expanded=False):
         min_yield = st.slider("最低殖利率要求 (%)", 0.0, 15.0, 0.0, 0.5)
@@ -709,16 +754,20 @@ else:
 
 # ==================== 載入與計算 ====================
 bundles, regime, failed_list = load_raw_market_data(is_hk, is_etf, tuple(custom_list), fh_key)
+
 if not bundles:
     st.warning("⚠️ 連線暫時繁忙，請點擊左側「🔄 強制刷新最新行情」重試。")
     st.stop()
+
 if failed_list:
     with st.sidebar.expander(f"⚠️ 本次載入失敗標的 ({len(failed_list)} 檔)", expanded=False):
         st.caption("、".join(failed_list[:30]) + ("..." if len(failed_list) > 30 else ""))
+
 hist_map = {b["symbol"]: b["hist"] for b in bundles}
 bench_3m, vix_val, tnx_val, idx_above_50, idx_above_200 = regime
 idx_label = "恒生指數 (HSI)" if is_hk else "標普500 (SPY)"
 vix_label = f"VHSI：{vix_val}" if is_hk else f"VIX：{vix_val} ｜ 10年美債：{tnx_val}%"
+
 if vix_val < 22 and idx_above_50:
     market_banner = f"🟢 {idx_label}紅綠燈：多頭安全區 ｜ {vix_label} ｜ 大盤站穩50日線"
     st.success(market_banner)
@@ -728,11 +777,14 @@ elif vix_val > 28 and not idx_above_200:
 else:
     market_banner = f"🟡 {idx_label}紅綠燈：震盪觀察區 ｜ {vix_label} ｜ 市場處於震盪整理期"
     st.warning(market_banner)
+
 idx_cols = st.columns(5)
 for col, (i_name, i_val, i_delta) in zip(idx_cols, get_major_indices(is_hk)):
     col.metric(i_name, i_val, i_delta)
+
 df = evaluate_strategy_dynamic(bundles, bench_3m, max_risk_amt, max_pos_cap, pivot_days,
                                contraction_ratio, max_high_dist, is_hk, is_etf, strategy_mode)
+
 # ==================== 條件篩選 ====================
 filtered_df = df.copy()
 if is_etf:
@@ -740,7 +792,7 @@ if is_etf:
     if max_exp_ratio > 0:
         base_cond = base_cond & (filtered_df["費用率(%)"] <= max_exp_ratio)
     if "月息" in etf_type_filter:
-        base_cond = base_cond & (filtered_df["特性與風險備註"].str.contains("月息|高股息|高息", na=False))
+        base_cond = base_cond & (filtered_df["特性與風險備註"].str.contains("月息|高股息|高息|YieldMax|備兌", na=False))
     elif "寬基" in etf_type_filter:
         base_cond = base_cond & (filtered_df["特性與風險備註"].str.contains("寬基", na=False))
 else:
@@ -761,17 +813,22 @@ if "強勢符合" in vcp_filter:
     mask = mask & (filtered_df["策略分數"] >= 4)
 elif "觀察中" in vcp_filter:
     mask = mask & (filtered_df["策略分數"] >= 3)
+if near_buy_only:
+    mask = mask & (filtered_df["距買點(%)"].abs() <= 3.0)
 
 filtered_df = filtered_df[mask].sort_values(by=["策略分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True)
+
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("掃描優質池", f"{len(df)} 檔")
 c2.metric("符合條件", f"{len(filtered_df)} 檔")
 c3.metric("🔥 強勢符合 (4~5分)", f"{len(filtered_df[filtered_df['策略分數'] >= 4])} 檔")
 c4.metric(f"{idx_label} 近3月", f"{bench_3m}%")
+
 st.divider()
 
 # ==================== 主介面 ====================
 col_left, col_right = st.columns([1.08, 0.92])
+
 active_tags = [f"策略:{strategy_mode.split()[1]}", f"倉位≤{max_pos_pct}%", f"停損≤{max_stop_pct}%"]
 if is_etf:
     active_tags += [f"殖利率≥{min_yield}%"]
@@ -787,12 +844,16 @@ if is_hk:
     active_tags.append(f"入場費≤HK${max_lot_fee:,.0f}")
 if only_beat_spy:
     active_tags.append("跑贏大盤")
+if near_buy_only:
+    active_tags.append("距買點≤3%")
 if "全部" not in vcp_filter:
     active_tags.append("評分≥4" if "強勢" in vcp_filter else "評分≥3")
 
 col_left.caption("🏷️ **目前啟用濾網**：" + " ｜ ".join(active_tags))
+
 display_df = filtered_df.drop(columns=["策略分數"]) if not filtered_df.empty else pd.DataFrame()
 col_left.subheader("📋 精選名單（點擊列 → 右側同步切換）")
+
 if display_df.empty:
     col_left.warning("⚠️ 篩選條件過嚴，暫無符合標的。已顯示前15名供參考。")
     table_source = df.drop(columns=["策略分數"]).head(15).reset_index(drop=True)
@@ -802,7 +863,7 @@ else:
 fmt_dict = {
     "目前股價": "{:.2f}", "建議買點": "{:.2f}", "建議停損": "{:.2f}",
     "量能比(%)": "{:.0f}", "跑贏大盤(%)": "{:.1f}",
-    "距買點(%)": "{:.2f}", "停損幅度(%)": "{:.1f}"
+    "距買點(%)": "{:.2f}", "停損幅度(%)": "{:.1f}", "最大回撤(%)": "{:.1f}"
 }
 if is_etf:
     fmt_dict.update({"殖利率(%)": "{:.2f}", "費用率(%)": "{:.2f}", "近1月(%)": "{:.1f}", "近3月(%)": "{:.1f}"})
@@ -811,6 +872,7 @@ else:
         "目標價": lambda x: f"{x:.2f}" if pd.notnull(x) and x > 0 else "暫無",
         "目標空間(%)": "{:.1f}", "ROE (%)": "{:.1f}", "本益比": "{:.1f}", "負債比(%)": "{:.1f}"
     })
+
 styled_df = table_source.style.apply(
     lambda r: [
         "background-color: #d4edda; color: #155724; font-weight: bold;" if (c == "距買點(%)" and abs(r[c]) <= 2.5)
@@ -818,11 +880,13 @@ styled_df = table_source.style.apply(
         for c in r.index
     ], axis=1
 ).format(fmt_dict)
+
 col_cfg = {
     "距買點(%)": st.column_config.NumberColumn("距買點(%)", format="%.2f%%"),
     "目前股價": st.column_config.NumberColumn("目前股價", format=f"{curr_sym}%.2f"),
     "建議買點": st.column_config.NumberColumn("建議買點", format=f"{curr_sym}%.2f"),
     "建議停損": st.column_config.NumberColumn("建議停損", format=f"{curr_sym}%.2f"),
+    "最大回撤(%)": st.column_config.NumberColumn("最大回撤(%)", format="%.1f%%"),
 }
 if is_etf:
     col_cfg["殖利率(%)"] = st.column_config.ProgressColumn("殖利率(%)", format="%.2f%%", min_value=0, max_value=15)
@@ -834,6 +898,7 @@ table_event = col_left.dataframe(
     styled_df, use_container_width=True, hide_index=True, height=580,
     on_select="rerun", selection_mode="single-row", column_config=col_cfg, key="vcp_table"
 )
+
 output = BytesIO()
 with pd.ExcelWriter(output, engine="openpyxl") as writer:
     table_source.to_excel(writer, sheet_name="精選交易決策名單", index=False)
@@ -874,26 +939,29 @@ target_display = active_row["目標價"] if (not is_etf and pd.notnull(active_ro
 col_right.subheader(f"🎯 {selected_symbol}  {active_row.get('公司名稱', selected_symbol)}")
 if is_etf:
     r_note = active_row["特性與風險備註"]
-    if any(k in r_note for k in ["月息", "備兌", "槓桿", "反向", "高息", "股息稅"]):
-        col_right.warning(f"**ETF 策略與風險提示**：{r_note}（殖利率：{active_row['殖利率(%)']}% ｜ 內扣費用率：{active_row['費用率(%)']}%）")
+    if any(k in r_note for k in ["月息", "備兌", "槓桿", "反向", "高息", "股息稅", "YieldMax"]):
+        col_right.warning(f"**ETF 策略與風險提示**：{r_note}（殖利率：{active_row['殖利率(%)']}% ｜ 內扣費用率：{active_row['費用率(%)']}% ｜ 最大回撤：{active_row.get('最大回撤(%)', 0)}%）")
     else:
-        col_right.info(f"**ETF 屬性**：{r_note}（殖利率：{active_row['殖利率(%)']}% ｜ 內扣費用率：{active_row['費用率(%)']}%）")
+        col_right.info(f"**ETF 屬性**：{r_note}（殖利率：{active_row['殖利率(%)']}% ｜ 內扣費用率：{active_row['費用率(%)']}% ｜ 最大回撤：{active_row.get('最大回撤(%)', 0)}%）")
+
 m1, m2, m3, m4 = col_right.columns(4)
 m1.metric("建議買進價", f"{curr_sym}{p_buy}")
 m2.metric("防守停損價", f"{curr_sym}{p_stop}", f"-{active_row['停損幅度(%)']}%", delta_color="inverse")
 m3.metric("建議股數", f"{s_shares}", f"佔總資金 {pos_weight}%")
 m4.metric("預計投入", f"{curr_sym}{total_cost:,.0f}")
+
 if is_hk and total_cost > 0:
     est_fee = round(total_cost * 0.0028 + 30, 1)
     col_right.caption(f"🧾 港股交易成本粗估：約 **HK${est_fee:,.1f}**（印花稅+佣金）")
+
 extra_plan = (
-    f"屬性: {active_row['特性與風險備註']} | 殖利率: {active_row['殖利率(%)']}% | 費用率: {active_row['費用率(%)']}%"
-    if is_etf else f"目標: {curr_sym}{target_display} ({active_row.get('目標空間(%)', 0)}%)"
+    f"屬性: {active_row['特性與風險備註']} | 殖利率: {active_row['殖利率(%)']}% | 費用率: {active_row['費用率(%)']}% | 最大回撤: {active_row.get('最大回撤(%)', 0)}%"
+    if is_etf else f"目標: {curr_sym}{target_display} ({active_row.get('目標空間(%)', 0)}%) | 最大回撤: {active_row.get('最大回撤(%)', 0)}%"
 )
 plan_text = (
     f"【{mkt_tag}｜{strategy_mode.split()[1]}】{selected_symbol} ({active_row.get('公司名稱', selected_symbol)}) | 評級: {active_row['策略評級']}\n"
     f"買點: {curr_sym}{p_buy} | 停損: {curr_sym}{p_stop} (-{active_row['停損幅度(%)']}%) | {extra_plan}\n"
-    f"建議股數: {s_shares} | 投入: {curr_sym}{total_cost:,.0f} (佔本金 {pos_weight}%)"
+    f"建議股數: {s_shares} | 投入: {curr_sym}{total_cost:,.0f} (佔本金 {pos_weight}%) | 單筆風險上限: {curr_sym}{max_risk_amt}"
 )
 with col_right.expander("📋 一鍵複製交易計畫", expanded=False):
     st.code(plan_text, language="text")
@@ -911,8 +979,8 @@ delta = hist["Close"].diff()
 gain = delta.where(delta > 0, 0).rolling(14).mean()
 loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
 hist["RSI"] = 100 - (100 / (1 + (gain / loss)))
-recent_vol_surge = hist.iloc[-3:][hist.iloc[-3:]["Volume"] >= hist.iloc[-3:]["Vol_15x"]]
 
+recent_vol_surge = hist.iloc[-3:][hist.iloc[-3:]["Volume"] >= hist.iloc[-3:]["Vol_15x"]]
 fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.64, 0.18, 0.18],
                     subplot_titles=(f"{selected_symbol} 建議買點 {curr_sym}{p_buy} / 停損 {curr_sym}{p_stop}", "成交量 (含1.5倍放量線)", "RSI(14)"))
 fig.add_trace(go.Candlestick(x=hist.index, open=hist["Open"], high=hist["High"], low=hist["Low"], close=hist["Close"], name="K線"), row=1, col=1)
@@ -946,13 +1014,15 @@ with col_right.expander(f"📰 {selected_symbol} 最新新聞", expanded=False):
 # ==================== AI 量化分析師 ====================
 st.divider()
 st.subheader(f"🤖 AI 量化分析師｜{selected_symbol}（{strategy_mode.split()[1]}）")
+
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
+
 q1, q2, q3 = st.columns(3)
 quick_prompt = None
 if q1.button(f"🔍 深度健檢 {selected_symbol}", use_container_width=True):
     quick_prompt = (
-        f"請結合【{strategy_mode}】策略，深度評估 {selected_symbol} 的趨勢強度、殖利率與費用率性價比，並詳細分析其結構性風險（如備兌漲幅封頂、淨值侵蝕或30%股息稅）。"
+        f"請結合【{strategy_mode}】策略，深度評估 {selected_symbol} 的趨勢強度、殖利率與費用率性價比，並詳細分析其結構性風險（如備兌漲幅封頂、淨值侵蝕或30%股息稅）。特別關注月息可持續性。"
         if is_etf else f"請結合【{strategy_mode}】策略，深度評估 {selected_symbol} 的型態訊號、RS排名、投行目標價、財務與大盤環境，分析進場勝率與主要風險。"
     )
 if q2.button("📐 設計分批進出計畫", use_container_width=True):
@@ -963,20 +1033,25 @@ if q3.button("🗑️ 清除對話", use_container_width=True):
 
 user_typed = st.chat_input(f"詢問關於 {selected_symbol} 或市場的問題...")
 active_prompt = quick_prompt or user_typed
+
 for msg in st.session_state.chat_history:
     st.chat_message(msg["role"]).markdown(msg["content"])
+
 st.caption("⚠️ 免責聲明：本工具僅供學習研究，不構成投資建議。投資有風險，請自行判斷。")
+
 if not active_prompt:
     st.stop()
 
 or_clean = "".join(c for c in str(or_key) if ord(c) < 128).strip()
 gh_clean = "".join(c for c in str(gh_key) if ord(c) < 128).strip()
+
 if not or_clean and not gh_clean:
     st.warning("⚠️ 請先在 Streamlit Secrets 設定 AI 金鑰")
     st.stop()
 
 st.session_state.chat_history.append({"role": "user", "content": active_prompt})
 st.chat_message("user").markdown(active_prompt)
+
 news_summary = "；".join(n.get("headline", "") for n in news_list) if news_list else "無近期新聞"
 if is_etf:
     stock_context = (
@@ -984,7 +1059,7 @@ if is_etf:
         f"市場：{market_banner}。標的：{selected_symbol}（{active_row.get('公司名稱', selected_symbol)}）。"
         f"策略與風險屬性：{active_row['特性與風險備註']}。評級：{active_row['策略評級']}，訊號：{active_row['型態訊號']}，RS：{active_row.get('RS排名', 'N/A')}。"
         f"近1月報酬{active_row['近1月(%)']}%，近3月報酬{active_row['近3月(%)']}%，跑贏大盤{active_row.get('跑贏大盤(%)', 0)}%。"
-        f"殖利率{active_row['殖利率(%)']}%，內扣費用率{active_row['費用率(%)']}%。"
+        f"殖利率{active_row['殖利率(%)']}%，內扣費用率{active_row['費用率(%)']}%，歷史最大回撤{active_row.get('最大回撤(%)', 0)}%。"
         f"現價{curr_sym}{active_row['目前股價']}，建議買點{curr_sym}{p_buy}，停損{curr_sym}{p_stop}（-{active_row['停損幅度(%)']}%），建議{s_shares}股（{pos_weight}%部位）。新聞：{news_summary}。"
     )
 else:
@@ -995,27 +1070,30 @@ else:
         f"現價{curr_sym}{active_row['目前股價']}，建議買點{curr_sym}{p_buy}（距{active_row['距買點(%)']}%），"
         f"停損{curr_sym}{p_stop}（-{active_row['停損幅度(%)']}%），建議{s_shares}股（{pos_weight}%部位）。"
         f"投行：{active_row.get('投行共識', 'N/A')}，目標{curr_sym}{target_display}（空間{active_row.get('目標空間(%)', 0)}%）。"
-        f"ROE {active_row.get('ROE (%)', 0)}%，本益比{active_row.get('本益比', 0)}，負債{active_row.get('負債比(%)', 0)}%。新聞：{news_summary}。"
+        f"ROE {active_row.get('ROE (%)', 0)}%，本益比{active_row.get('本益比', 0)}，負債{active_row.get('負債比(%)', 0)}%，最大回撤{active_row.get('最大回撤(%)', 0)}%。新聞：{news_summary}。"
     )
 
 msgs = [{"role": "system", "content": stock_context}] + st.session_state.chat_history[-6:]
 reply_text = ""
+
 if "僅使用 OpenRouter" not in ai_mode and gh_clean:
     try:
-        stream = OpenAI(api_key=gh_clean, base_url="https" + "://models.github.ai/inference", timeout=8).chat.completions.create(
+        stream = OpenAI(api_key=gh_clean, base_url="https://models.github.ai/inference", timeout=8).chat.completions.create(
             model="gpt-4o-mini", messages=msgs, stream=True)
         reply_text = st.chat_message("assistant").write_stream(
             c.delta.content for chunk in stream for c in chunk.choices if c.delta.content)
     except Exception:
         reply_text = ""
+
 if not reply_text and "僅使用 GitHub" not in ai_mode and or_clean:
     try:
-        stream = OpenAI(api_key=or_clean, base_url="https" + "://openrouter.ai/api/v1", timeout=15).chat.completions.create(
+        stream = OpenAI(api_key=or_clean, base_url="https://openrouter.ai/api/v1", timeout=15).chat.completions.create(
             model="openrouter/free", messages=msgs, stream=True)
         reply_text = st.chat_message("assistant").write_stream(
             c.delta.content for chunk in stream for c in chunk.choices if c.delta.content)
     except Exception as e:
         reply_text = f"⚠️ AI 暫時無法回應（{e}）"
         st.chat_message("assistant").markdown(reply_text)
+
 if reply_text:
     st.session_state.chat_history.append({"role": "assistant", "content": reply_text})
