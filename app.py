@@ -474,7 +474,7 @@ def sync_gist_watchlist(user: str, action: str = "load", new_list: list = None):
     token = "".join(c for c in str(st.secrets.get("GITHUB_API_KEY", "")) if ord(c) < 128).strip()
     if not gist_id or not token:
         return None
-    url = "https" + f"://https://github.com{gist_id}"
+    url = "https" + "://https://github.com" + gist_id
     headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
     try:
         r = requests.get(url, headers=headers, timeout=6)
@@ -522,7 +522,6 @@ def update_watchlist(symbols, add: bool = True):
     cur_user = st.session_state.get("wl_user", "")
     if cur_user:
         sync_gist_watchlist(cur_user, action="save", new_list=wl)
-
 
 @st.cache_data(ttl=300, show_spinner=False)
 def load_watchlist_data(symbols: tuple, fh_key: str):
@@ -575,6 +574,7 @@ def load_watchlist_data(symbols: tuple, fh_key: str):
                 except Exception:
                     failed_symbols.append(futures[future])
         return bundles, (us_regime, hk_regime), failed_symbols
+
 def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_days,
                               contraction_ratio, max_high_dist, is_hk, is_etf, strategy_mode,
                               us_bench=0.0, hk_bench=0.0, is_watch=False):
@@ -837,7 +837,7 @@ if failed_list:
 hist_map = {b["symbol"]: b["hist"] for b in bundles}
 
 if is_watch:
-    filtered_df = df.sort_values(by=["策略分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True)
+    filtered_df = df.sort_values(by=["策略分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True) if not df.empty else pd.DataFrame()
 else:
     filtered_df = df.copy()
     if is_etf:
@@ -867,7 +867,7 @@ else:
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("掃描優質池", f"{len(df)} 檔")
 c2.metric("符合條件", f"{len(filtered_df)} 檔")
-c3.metric(">> 強勢符合 (4~5分)", f"{len(filtered_df[filtered_df['策略分數'] >= 4])} 檔")
+c3.metric(">> 強勢符合 (4~5分)", f"{len(filtered_df[filtered_df['策略分數'] >= 4]) if not filtered_df.empty else 0} 檔")
 c4.metric(f"{idx_label} 近3月", f"{bench_3m}%")
 st.divider()
 
@@ -940,7 +940,12 @@ with pd.ExcelWriter(output, engine="openpyxl") as writer:
     df.drop(columns=["策略分數"], errors="ignore").to_excel(writer, sheet_name="全市場掃描總表", index=False)
 mkt_tag = "觀察名單" if is_watch else (("港股ETF" if is_hk else "美股ETF") if is_etf else ("港股" if is_hk else "美股"))
 col_left.download_button(
-    with col_left.expander("[批量] 觀察名單批量增加 / 批量刪除", expanded=False):
+    "[下載] 匯出 Excel 交易風控報表", data=output.getvalue(),
+    file_name=f"{mkt_tag}_{strategy_mode.split()[1]}.xlsx",
+    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    type="primary", use_container_width=True
+)
+with col_left.expander("[批量] 觀察名單批量增加 / 批量刪除", expanded=False):
     cur_wl = st.session_state.get("watchlist", [])
     if not is_watch:
         cand_syms = [s for s in table_source["股票代號"].tolist() if s not in cur_wl]
@@ -974,11 +979,6 @@ col_left.download_button(
     else:
         st.caption("目前觀察名單為空")
 
-    "[下載] 匯出 Excel 交易風控報表", data=output.getvalue(),
-    file_name=f"{mkt_tag}_{strategy_mode.split()[1]}.xlsx",
-    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    type="primary", use_container_width=True
-)
 if "saved_symbol" not in st.session_state:
     st.session_state["saved_symbol"] = ""
 selected_rows = table_event.selection.rows if (table_event and hasattr(table_event, "selection")) else []
@@ -1017,7 +1017,6 @@ else:
     if head_c2.button("[+] 加入觀察名單", key=f"add_{selected_symbol}", type="primary", use_container_width=True):
         update_watchlist(selected_symbol, add=True)
         st.rerun()
-
 if row_is_etf:
     r_note = active_row.get("特性與風險備註") or active_row.get("核心亮點與備註", "")
     if any(k in r_note for k in ["月息", "備兌", "槓桿", "反向", "高息", "股息稅", "YieldMax"]):
@@ -1045,6 +1044,7 @@ plan_text = (
 )
 with col_right.expander("[複製] 一鍵複製交易計畫", expanded=False):
     st.code(plan_text, language="text")
+
 hist = hist_map.get(selected_symbol)
 hist = yf.Ticker(selected_symbol).history(period="1y") if (hist is None or hist.empty) else hist.copy()
 hist["SMA20"] = hist["Close"].rolling(20).mean()
