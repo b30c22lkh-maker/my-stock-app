@@ -793,6 +793,9 @@ if is_watch:
         st.info("[提示] 觀察名單目前為空。請先至美股、港股或 ETF 版面點選標的並按「[+] 加入觀察名單」。")
         st.stop()
     bundles, (us_reg, hk_reg), failed_list = load_watchlist_data(wl_tuple, fh_key)
+    if not bundles:
+        st.warning("[注意] 觀察名單行情暫時無法取得（可能是網路繁忙或代號無效），請點擊左側「[刷新] 強制刷新最新行情」重試。")
+        st.stop()
     bench_3m, us_vix, tnx_val, us_50, us_200 = us_reg
     hk_3m, hk_vix, _, hk_50, hk_200 = hk_reg
     idx_label = "美/港雙基準"
