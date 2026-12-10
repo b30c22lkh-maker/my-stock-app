@@ -1102,16 +1102,14 @@ with col_right.expander("【複製】一鍵複製交易計畫", expanded=False):
 
 # 圖表
 chart_mode = "【策略圖】買賣點標記"
+# 圖表
+chart_mode = "【策略圖】買賣點標記"
 if not row_is_hk:
     chart_mode = col_right.radio(
         "圖表引擎",
         ["【策略圖】買賣點標記", "【TradingView】專業互動看盤"],
         horizontal=True, label_visibility="collapsed", key="chart_engine_radio"
     )
-tv_web_url = "https" + "://" + "https://tradingview.com" + "/symbols/HKEX-" + hk_code + "/"
-tv_script_src = "https" + "://" + "https://tradingview.com" + "/tv.js"
-gh_endpoint = "https" + "://" + "models.github.ai" + "/inference"
-or_endpoint = "https" + "://" + "openrouter.ai" + "/api/v1"
 else:
     hk_code = selected_symbol.replace(".HK", "").lstrip("0") or "0"
     tv_host = "https://tradingview.com"
@@ -1133,6 +1131,7 @@ if not row_is_hk and "TradingView" in chart_mode:
     )
     with col_right:
         components.html(tv_html, height=550)
+
 else:
     hist = hist_map.get(selected_symbol)
     hist = yf.Ticker(selected_symbol).history(period="1y") if (hist is None or hist.empty) else hist.copy()
