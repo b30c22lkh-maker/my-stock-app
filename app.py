@@ -726,8 +726,10 @@ st.sidebar.header("1. 選擇交易市場與資產")
 wl_count = len(st.session_state.get("watchlist", []))
 market_choice = st.sidebar.radio(
     "切換掃描版面",
-    ["[US] 美股個股 (USD)", "[HK] 港股個股 (HKD)", "[US] 美股 ETF (USD)", "[HK] 港股 ETF (HKD)", f"[WATCH] 觀察名單 ({wl_count} 檔)"]
+    ["[US] 美股個股 (USD)", "[HK] 港股個股 (HKD)", "[US] 美股 ETF (USD)", "[HK] 港股 ETF (HKD)", "[WATCH] 觀察名單 (自選追蹤)"],
+    key="market_radio"
 )
+st.sidebar.caption(f"[狀態] 目前觀察名單共收藏 **{wl_count}** 檔標的")
 is_watch = "[WATCH]" in market_choice
 is_hk = "港股" in market_choice
 is_etf = "ETF" in market_choice
