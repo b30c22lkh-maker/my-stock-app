@@ -940,6 +940,40 @@ with pd.ExcelWriter(output, engine="openpyxl") as writer:
     df.drop(columns=["策略分數"], errors="ignore").to_excel(writer, sheet_name="全市場掃描總表", index=False)
 mkt_tag = "觀察名單" if is_watch else (("港股ETF" if is_hk else "美股ETF") if is_etf else ("港股" if is_hk else "美股"))
 col_left.download_button(
+    with col_left.expander("[批量] 觀察名單批量增加 / 批量刪除", expanded=False):
+    cur_wl = st.session_state.get("watchlist", [])
+    if not is_watch:
+        cand_syms = [s for s in table_source["股票代號"].tolist() if s not in cur_wl]
+        sel_add = st.multiselect(
+            "勾選要批量加入的標的（支援一鍵全選）",
+            options=cand_syms,
+            placeholder="點擊下拉選單勾選多檔標的...",
+            key=f"batch_add_{mkt_tag}"
+        )
+        b_c1, b_c2 = st.columns(2)
+        if b_c1.button("[+] 加入已勾選標的", type="primary", use_container_width=True, disabled=not sel_add):
+            update_watchlist(sel_add, add=True)
+            st.rerun()
+        if b_c2.button("[+] 本頁全部加入", use_container_width=True, disabled=not cand_syms):
+            update_watchlist(cand_syms, add=True)
+            st.rerun()
+    if cur_wl:
+        sel_rm = st.multiselect(
+            "勾選要批量刪除的觀察標的",
+            options=cur_wl,
+            placeholder="選擇要從觀察名單移出的標的...",
+            key="batch_rm_wl"
+        )
+        r_c1, r_c2 = st.columns(2)
+        if r_c1.button("[-] 刪除已勾選標的", use_container_width=True, disabled=not sel_rm):
+            update_watchlist(sel_rm, add=False)
+            st.rerun()
+        if r_c2.button("[清空] 全部清空", use_container_width=True):
+            update_watchlist(list(cur_wl), add=False)
+            st.rerun()
+    else:
+        st.caption("目前觀察名單為空")
+
     "[下載] 匯出 Excel 交易風控報表", data=output.getvalue(),
     file_name=f"{mkt_tag}_{strategy_mode.split()[1]}.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
