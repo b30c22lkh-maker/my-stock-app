@@ -795,11 +795,11 @@ else:
 if is_watch:
     wl_tuple = tuple(st.session_state.get("watchlist", []))
     if not wl_tuple:
-        st.info("[提示] 觀察名單目前為空。請先至美股、港股或 ETF 版面點選標的並按「[+] 加入觀察名單」。")
+        st.info("[提示] 觀察名單目前為空。請先至美股、港股或 ETF 版面勾選標的並按「[+] 批量加入觀察名單」。")
         st.stop()
     bundles, (us_reg, hk_reg), failed_list = load_watchlist_data(wl_tuple, fh_key)
     if not bundles:
-        st.warning("[注意] 觀察名單行情暫時無法取得（可能是網路繁忙或代號無效），請點擊左側「[刷新] 強制刷新最新行情」重試。")
+        st.warning("[注意] 觀察名單行情暫時無法取得，請點擊左側「[刷新] 強制刷新最新行情」重試。")
         st.stop()
     bench_3m, us_vix, tnx_val, us_50, us_200 = us_reg
     hk_3m, hk_vix, _, hk_50, hk_200 = hk_reg
@@ -835,7 +835,6 @@ if failed_list:
     with st.sidebar.expander(f"[提示] 本次載入失敗標的 ({len(failed_list)} 檔)", expanded=False):
         st.caption("、".join(failed_list[:30]) + ("..." if len(failed_list) > 30 else ""))
 hist_map = {b["symbol"]: b["hist"] for b in bundles}
-
 if is_watch:
     filtered_df = df.sort_values(by=["策略分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True) if not df.empty else pd.DataFrame()
 else:
@@ -864,6 +863,7 @@ else:
     if near_buy_only:
         mask = mask & (filtered_df["距買點(%)"].abs() <= 3.0)
     filtered_df = filtered_df[mask].sort_values(by=["策略分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True)
+
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("掃描優質池", f"{len(df)} 檔")
 c2.metric("符合條件", f"{len(filtered_df)} 檔")
@@ -887,14 +887,25 @@ if only_beat_spy and not is_watch: active_tags.append("跑贏大盤")
 if near_buy_only and not is_watch: active_tags.append("距買點<=3%")
 if "全部" not in vcp_filter and not is_watch: active_tags.append("評分>=4" if "強勢" in vcp_filter else "評分>=3")
 col_left.caption("**[目前啟用濾網]**：" + " | ".join(active_tags))
-
-display_df = filtered_df.drop(columns=["策略分數", "建議股數"], errors="ignore") if not filtered_df.empty else pd.DataFrame()
-col_left.subheader("精選名單（點擊列 -> 右側同步切換）")
-if display_df.empty:
+raw_display = filtered_df.drop(columns=["策略分數", "建議股數"], errors="ignore") if not filtered_df.empty else pd.DataFrame()
+if raw_display.empty:
     col_left.warning("[注意] 篩選條件過嚴，暫無符合標的。已顯示前15名供參考。")
     table_source = df.drop(columns=["策略分數", "建議股數"], errors="ignore").head(15).reset_index(drop=True)
 else:
-    table_source = display_df
+    table_source = raw_display.reset_index(drop=True)
+
+cur_wl = st.session_state.get("watchlist", [])
+view_df = table_source.copy()
+if not is_watch and not view_df.empty:
+    view_df["股票代號"] = view_df["股票代號"].apply(lambda s: f"[*] {s}" if s in cur_wl else s)
+
+if "saved_symbol" not in st.session_state:
+    st.session_state["saved_symbol"] = ""
+if "table_nonce" not in st.session_state:
+    st.session_state["table_nonce"] = 0
+
+header_spot = col_left.empty()
+action_spot = col_left.container()
 
 fmt_dict = {
     "目前股價": "{:.2f}", "建議買點": "{:.2f}", "建議停損": "{:.2f}",
@@ -903,11 +914,11 @@ fmt_dict = {
     "殖利率(%)": "{:.2f}", "費用率(%)": "{:.2f}", "近1月(%)": "{:.1f}", "近3月(%)": "{:.1f}",
     "目標空間(%)": "{:.1f}", "ROE (%)": "{:.1f}", "本益比": "{:.1f}", "負債比(%)": "{:.1f}"
 }
-if "目標價" in table_source.columns:
+if "目標價" in view_df.columns:
     fmt_dict["目標價"] = lambda x: f"{x:.2f}" if pd.notnull(x) and x > 0 else "暫無"
-active_fmt = {k: v for k, v in fmt_dict.items() if k in table_source.columns}
+active_fmt = {k: v for k, v in fmt_dict.items() if k in view_df.columns}
 
-styled_df = table_source.style.apply(
+styled_df = view_df.style.apply(
     lambda r: [
         "background-color: #d4edda; color: #155724; font-weight: bold;" if (c == "距買點(%)" and abs(r[c]) <= 2.5)
         else ("background-color: #f8d7da; color: #721c24; font-weight: bold;" if (c == "停損幅度(%)" and r[c] > 10.0) else "")
@@ -923,67 +934,74 @@ if not is_watch:
     col_cfg["目前股價"] = st.column_config.NumberColumn("目前股價", format=f"{curr_sym}%.2f")
     col_cfg["建議買點"] = st.column_config.NumberColumn("建議買點", format=f"{curr_sym}%.2f")
     col_cfg["建議停損"] = st.column_config.NumberColumn("建議停損", format=f"{curr_sym}%.2f")
-if "殖利率(%)" in table_source.columns:
+if "殖利率(%)" in view_df.columns:
     col_cfg["殖利率(%)"] = st.column_config.ProgressColumn("殖利率(%)", format="%.2f%%", min_value=0, max_value=15)
-if "ROE (%)" in table_source.columns:
+if "ROE (%)" in view_df.columns:
     col_cfg["ROE (%)"] = st.column_config.ProgressColumn("ROE (%)", format="%.1f%%", min_value=0, max_value=50)
-if "目標價" in table_source.columns:
+if "目標價" in view_df.columns:
     col_cfg["目標價"] = st.column_config.NumberColumn("目標價", format=f"{curr_sym}%.2f")
 
 table_event = col_left.dataframe(
     styled_df, use_container_width=True, hide_index=True, height=580,
-    on_select="rerun", selection_mode="single-row", column_config=col_cfg, key="vcp_table"
+    on_select="rerun", selection_mode=["multi-row", "single-cell"],
+    column_config=col_cfg, key=f"vcp_table_{st.session_state['table_nonce']}"
 )
+
+sel_rows = table_event.selection.rows if (table_event and hasattr(table_event, "selection")) else []
+sel_cells = table_event.selection.cells if (table_event and hasattr(table_event, "selection")) else []
+checked_syms = [table_source.iloc[i]["股票代號"] for i in sel_rows if i < len(table_source)]
+
+if checked_syms:
+    with action_spot:
+        if is_watch:
+            if st.button(f"[-] 批量移出觀察名單 (已勾選 {len(checked_syms)} 檔)", type="primary", use_container_width=True):
+                update_watchlist(checked_syms, add=False)
+                st.session_state["table_nonce"] += 1
+                st.rerun()
+        else:
+            ac1, ac2 = st.columns(2)
+            if ac1.button(f"[+] 批量加入觀察名單 ({len(checked_syms)} 檔)", type="primary", use_container_width=True):
+                update_watchlist(checked_syms, add=True)
+                st.session_state["table_nonce"] += 1
+                st.rerun()
+            if ac2.button(f"[-] 批量移出名單 ({len(checked_syms)} 檔)", use_container_width=True):
+                update_watchlist(checked_syms, add=False)
+                st.session_state["table_nonce"] += 1
+                st.rerun()
 output = BytesIO()
 with pd.ExcelWriter(output, engine="openpyxl") as writer:
     table_source.to_excel(writer, sheet_name="精選交易決策名單", index=False)
     df.drop(columns=["策略分數"], errors="ignore").to_excel(writer, sheet_name="全市場掃描總表", index=False)
 mkt_tag = "觀察名單" if is_watch else (("港股ETF" if is_hk else "美股ETF") if is_etf else ("港股" if is_hk else "美股"))
-col_left.download_button(
-    "[下載] 匯出 Excel 交易風控報表", data=output.getvalue(),
-    file_name=f"{mkt_tag}_{strategy_mode.split()[1]}.xlsx",
-    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    type="primary", use_container_width=True
-)
-with col_left.expander("[批量] 觀察名單批量增加 / 批量刪除", expanded=False):
-    cur_wl = st.session_state.get("watchlist", [])
-    if not is_watch:
-        cand_syms = [s for s in table_source["股票代號"].tolist() if s not in cur_wl]
-        sel_add = st.multiselect(
-            "勾選要批量加入的標的（支援一鍵全選）",
-            options=cand_syms,
-            placeholder="點擊下拉選單勾選多檔標的...",
-            key=f"batch_add_{mkt_tag}"
-        )
-        b_c1, b_c2 = st.columns(2)
-        if b_c1.button("[+] 加入已勾選標的", type="primary", use_container_width=True, disabled=not sel_add):
-            update_watchlist(sel_add, add=True)
-            st.rerun()
-        if b_c2.button("[+] 本頁全部加入", use_container_width=True, disabled=not cand_syms):
-            update_watchlist(cand_syms, add=True)
-            st.rerun()
-    if cur_wl:
-        sel_rm = st.multiselect(
-            "勾選要批量刪除的觀察標的",
-            options=cur_wl,
-            placeholder="選擇要從觀察名單移出的標的...",
-            key="batch_rm_wl"
-        )
-        r_c1, r_c2 = st.columns(2)
-        if r_c1.button("[-] 刪除已勾選標的", use_container_width=True, disabled=not sel_rm):
-            update_watchlist(sel_rm, add=False)
-            st.rerun()
-        if r_c2.button("[清空] 全部清空", use_container_width=True):
-            update_watchlist(list(cur_wl), add=False)
-            st.rerun()
-    else:
-        st.caption("目前觀察名單為空")
 
-if "saved_symbol" not in st.session_state:
-    st.session_state["saved_symbol"] = ""
-selected_rows = table_event.selection.rows if (table_event and hasattr(table_event, "selection")) else []
-if selected_rows and len(table_source) > selected_rows[0]:
-    st.session_state["saved_symbol"] = table_source.iloc[selected_rows[0]]["股票代號"]
+if is_watch:
+    dl1, dl2 = col_left.columns(2)
+    dl1.download_button(
+        "[下載] Excel 風控報表", data=output.getvalue(),
+        file_name=f"{mkt_tag}_{strategy_mode.split()[1]}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type="primary", use_container_width=True
+    )
+    tv_items = [f"HKEX:{s.replace('.HK', '').lstrip('0') or '0'}" if s.endswith(".HK") else s for s in table_source["股票代號"].tolist()]
+    dl2.download_button(
+        "[TV] 匯出 TradingView 清單", data=",".join(tv_items),
+        file_name=f"TradingView_{mkt_tag}.txt", mime="text/plain", use_container_width=True
+    )
+else:
+    col_left.download_button(
+        "[下載] 匯出 Excel 交易風控報表", data=output.getvalue(),
+        file_name=f"{mkt_tag}_{strategy_mode.split()[1]}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type="primary", use_container_width=True
+    )
+
+if sel_cells:
+    c_row = sel_cells[0][0] if isinstance(sel_cells[0], (list, tuple)) else sel_cells[0].get("row", 0)
+    if 0 <= c_row < len(table_source):
+        st.session_state["saved_symbol"] = table_source.iloc[c_row]["股票代號"]
+elif len(sel_rows) == 1 and sel_rows[0] < len(table_source):
+    st.session_state["saved_symbol"] = table_source.iloc[sel_rows[0]]["股票代號"]
+
 saved_sym = st.session_state["saved_symbol"]
 full_src = filtered_df if not filtered_df.empty else df
 matched = full_src[full_src["股票代號"] == saved_sym]
@@ -996,6 +1014,8 @@ else:
     active_row = df.iloc[0]
 
 selected_symbol = active_row["股票代號"]
+header_spot.subheader(f"精選名單（點代號看圖 | 目前檢視：{selected_symbol}）")
+
 row_is_hk = selected_symbol.endswith(".HK")
 row_is_etf = ("ETF" in str(active_row.get("市場類型", ""))) if is_watch else is_etf
 curr_sym = "HK$" if row_is_hk else "$"
@@ -1012,11 +1032,14 @@ head_c1.subheader(f"[標的] {selected_symbol}")
 if selected_symbol in st.session_state.get("watchlist", []):
     if head_c2.button("[-] 移出觀察名單", key=f"rm_{selected_symbol}", use_container_width=True):
         update_watchlist(selected_symbol, add=False)
+        st.session_state["table_nonce"] += 1
         st.rerun()
 else:
     if head_c2.button("[+] 加入觀察名單", key=f"add_{selected_symbol}", type="primary", use_container_width=True):
         update_watchlist(selected_symbol, add=True)
+        st.session_state["table_nonce"] += 1
         st.rerun()
+
 if row_is_etf:
     r_note = active_row.get("特性與風險備註") or active_row.get("核心亮點與備註", "")
     if any(k in r_note for k in ["月息", "備兌", "槓桿", "反向", "高息", "股息稅", "YieldMax"]):
@@ -1032,7 +1055,6 @@ m4.metric("預計投入", f"{curr_sym}{total_cost:,.0f}")
 if row_is_hk and total_cost > 0:
     est_fee = round(total_cost * 0.0028 + 30, 1)
     col_right.caption(f"[費用] 港股交易成本粗估：約 **HK\${est_fee:,.1f}**（印花稅+佣金）")
-
 extra_plan = (
     f"屬性: {active_row.get('特性與風險備註', active_row.get('核心亮點與備註', ''))} | 最大回撤: {active_row.get('最大回撤(%)', 0)}%"
     if row_is_etf else f"目標: {curr_sym}{target_display} ({active_row.get('目標空間(%)', 0)}%) | 最大回撤: {active_row.get('最大回撤(%)', 0)}%"
