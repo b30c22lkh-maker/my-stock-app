@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import yfinance as yf
 from yfinance import EquityQuery
 import pandas as pd
@@ -1067,42 +1068,68 @@ plan_text = (
 with col_right.expander("[複製] 一鍵複製交易計畫", expanded=False):
     st.code(plan_text, language="text")
 
-hist = hist_map.get(selected_symbol)
-hist = yf.Ticker(selected_symbol).history(period="1y") if (hist is None or hist.empty) else hist.copy()
-hist["SMA20"] = hist["Close"].rolling(20).mean()
-hist["SMA50"] = hist["Close"].rolling(50).mean()
-hist["SMA150"] = hist["Close"].rolling(150).mean()
-hist["SMA200"] = hist["Close"].rolling(200).mean()
-hist["Vol_MA50"] = hist["Volume"].rolling(50).mean()
-hist["Vol_15x"] = hist["Vol_MA50"] * 1.5
-delta = hist["Close"].diff()
-gain = delta.where(delta > 0, 0).rolling(14).mean()
-loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
-hist["RSI"] = 100 - (100 / (1 + (gain / loss)))
-recent_vol_surge = hist.iloc[-3:][hist.iloc[-3:]["Volume"] >= hist.iloc[-3:]["Vol_15x"]]
+chart_mode = "[策略圖] 買賣點標記"
+if not row_is_hk:
+    chart_mode = col_right.radio(
+        "圖表引擎",
+        ["[策略圖] 買賣點標記", "[TradingView] 專業互動看盤"],
+        horizontal=True, label_visibility="collapsed", key="chart_engine_radio"
+    )
+else:
+    hk_code = selected_symbol.replace(".HK", "").lstrip("0") or "0"
+    tv_hk_url = "https" + "://https://tradingview.com" + hk_code + "/"
+    col_right.caption(f"[提示] 港股因交易所權限自動使用策略圖 | [點此在 TradingView 官網開啟 {selected_symbol}]({tv_hk_url})")
 
-fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.64, 0.18, 0.18],
-                    subplot_titles=(f"{selected_symbol} 建議買點 {curr_sym}{p_buy} / 停損 {curr_sym}{p_stop}", "成交量 (含1.5倍放量線)", "RSI(14)"))
-fig.add_trace(go.Candlestick(x=hist.index, open=hist["Open"], high=hist["High"], low=hist["Low"], close=hist["Close"], name="K線"), row=1, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA20"], mode="lines", name="20", line=dict(color="purple", width=1, dash="dot")), row=1, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA50"], mode="lines", name="50", line=dict(color="orange", width=1.4)), row=1, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA150"], mode="lines", name="150", line=dict(color="green", width=1.4)), row=1, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA200"], mode="lines", name="200", line=dict(color="blue", width=2)), row=1, col=1)
-recent = hist.index[-pivot_days:]
-fig.add_trace(go.Scatter(x=recent, y=[p_buy]*len(recent), mode="lines", name="買點", line=dict(color="red", width=2, dash="dash")), row=1, col=1)
-fig.add_trace(go.Scatter(x=recent, y=[p_stop]*len(recent), mode="lines", name="停損", line=dict(color="teal", width=2, dash="dot")), row=1, col=1)
-fig.add_trace(go.Bar(x=hist.index, y=hist["Volume"], name="量", marker_color="rgba(100,149,237,0.45)"), row=2, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["Vol_MA50"], mode="lines", name="量MA50", line=dict(color="darkblue", width=1.3)), row=2, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["Vol_15x"], mode="lines", name="1.5x", line=dict(color="crimson", width=1, dash="dot")), row=2, col=1)
-if not recent_vol_surge.empty:
-    fig.add_trace(go.Scatter(x=recent_vol_surge.index, y=recent_vol_surge["Volume"], mode="markers+text", text=["[放量]"]*len(recent_vol_surge),
-                             textposition="top center", marker=dict(color="red", size=9, symbol="triangle-up"), name="放量"), row=2, col=1)
-fig.add_trace(go.Scatter(x=hist.index, y=hist["RSI"], mode="lines", name="RSI", line=dict(color="purple", width=1.4)), row=3, col=1)
-fig.add_hline(y=70, line_dash="dash", line_color="red", row=3, col=1)
-fig.add_hline(y=30, line_dash="dash", line_color="green", row=3, col=1)
-fig.update_layout(xaxis_rangeslider_visible=False, height=540, template="plotly_white", showlegend=False, margin=dict(l=10, r=10, t=30, b=10))
-col_right.plotly_chart(fig, use_container_width=True)
+if not row_is_hk and "TradingView" in chart_mode:
+    tv_js = "https" + "://https://tradingview.com"
+    tv_html = (
+        '<div class="tradingview-widget-container" style="height:540px;width:100%">'
+        '<div id="tradingview_chart" style="height:540px;width:100%"></div>'
+        f'<script type="text/javascript" src="{tv_js}"></script>'
+        '<script type="text/javascript">new TradingView.widget({'
+        f'"autosize":true,"symbol":"{selected_symbol}","interval":"D","timezone":"Asia/Hong_Kong",'
+        '"theme":"light","style":"1","locale":"zh_TW","enable_publishing":false,"allow_symbol_change":true,'
+        '"studies":["MASimple@tv-basicstudies","RSI@tv-basicstudies"],"container_id":"tradingview_chart"'
+        '});</script></div>'
+    )
+    with col_right:
+        components.html(tv_html, height=550)
+else:
+    hist = hist_map.get(selected_symbol)
+    hist = yf.Ticker(selected_symbol).history(period="1y") if (hist is None or hist.empty) else hist.copy()
+    hist["SMA20"] = hist["Close"].rolling(20).mean()
+    hist["SMA50"] = hist["Close"].rolling(50).mean()
+    hist["SMA150"] = hist["Close"].rolling(150).mean()
+    hist["SMA200"] = hist["Close"].rolling(200).mean()
+    hist["Vol_MA50"] = hist["Volume"].rolling(50).mean()
+    hist["Vol_15x"] = hist["Vol_MA50"] * 1.5
+    delta = hist["Close"].diff()
+    gain = delta.where(delta > 0, 0).rolling(14).mean()
+    loss = (-delta.where(delta < 0, 0)).rolling(14).mean()
+    hist["RSI"] = 100 - (100 / (1 + (gain / loss)))
+    recent_vol_surge = hist.iloc[-3:][hist.iloc[-3:]["Volume"] >= hist.iloc[-3:]["Vol_15x"]]
 
+    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.64, 0.18, 0.18],
+                        subplot_titles=(f"{selected_symbol} 建議買點 {curr_sym}{p_buy} / 停損 {curr_sym}{p_stop}", "成交量 (含1.5倍放量線)", "RSI(14)"))
+    fig.add_trace(go.Candlestick(x=hist.index, open=hist["Open"], high=hist["High"], low=hist["Low"], close=hist["Close"], name="K線"), row=1, col=1)
+    fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA20"], mode="lines", name="20", line=dict(color="purple", width=1, dash="dot")), row=1, col=1)
+    fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA50"], mode="lines", name="50", line=dict(color="orange", width=1.4)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA150"], mode="lines", name="150", line=dict(color="green", width=1.4)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=hist.index, y=hist["SMA200"], mode="lines", name="200", line=dict(color="blue", width=2)), row=1, col=1)
+    recent = hist.index[-pivot_days:]
+    fig.add_trace(go.Scatter(x=recent, y=[p_buy]*len(recent), mode="lines", name="買點", line=dict(color="red", width=2, dash="dash")), row=1, col=1)
+    fig.add_trace(go.Scatter(x=recent, y=[p_stop]*len(recent), mode="lines", name="停損", line=dict(color="teal", width=2, dash="dot")), row=1, col=1)
+    fig.add_trace(go.Bar(x=hist.index, y=hist["Volume"], name="量", marker_color="rgba(100,149,237,0.45)"), row=2, col=1)
+    fig.add_trace(go.Scatter(x=hist.index, y=hist["Vol_MA50"], mode="lines", name="量MA50", line=dict(color="darkblue", width=1.3)), row=2, col=1)
+    fig.add_trace(go.Scatter(x=hist.index, y=hist["Vol_15x"], mode="lines", name="1.5x", line=dict(color="crimson", width=1, dash="dot")), row=2, col=1)
+    if not recent_vol_surge.empty:
+        fig.add_trace(go.Scatter(x=recent_vol_surge.index, y=recent_vol_surge["Volume"], mode="markers+text", text=["[放量]"]*len(recent_vol_surge),
+                                 textposition="top center", marker=dict(color="red", size=9, symbol="triangle-up"), name="放量"), row=2, col=1)
+    fig.add_trace(go.Scatter(x=hist.index, y=hist["RSI"], mode="lines", name="RSI", line=dict(color="purple", width=1.4)), row=3, col=1)
+    fig.add_hline(y=70, line_dash="dash", line_color="red", row=3, col=1)
+    fig.add_hline(y=30, line_dash="dash", line_color="green", row=3, col=1)
+    fig.update_layout(xaxis_rangeslider_visible=False, height=540, template="plotly_white", showlegend=False, margin=dict(l=10, r=10, t=30, b=10))
+    col_right.plotly_chart(fig, use_container_width=True)
 news_list = get_finnhub_news(selected_symbol, fh_key)
 with col_right.expander(f"[新聞] {selected_symbol} 最新新聞", expanded=False):
     if news_list:
