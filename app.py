@@ -903,7 +903,7 @@ total_cost = round(p_buy * s_shares, 2)
 pos_weight = round(total_cost / total_portfolio * 100, 1) if total_portfolio > 0 else 0.0
 target_display = active_row["目標價"] if (not is_etf and pd.notnull(active_row.get("目標價")) and active_row["目標價"] > 0) else 0
 # 右側詳情與風險提醒
-col_right.subheader(f"[標的] {selected_symbol}  {active_row.get('公司名稱', selected_symbol)}")
+col_right.subheader(f"[標的] {selected_symbol}")
 if is_etf:
     r_note = active_row["特性與風險備註"]
     if any(k in r_note for k in ["月息", "備兌", "槓桿", "反向", "高息", "股息稅", "YieldMax"]):
