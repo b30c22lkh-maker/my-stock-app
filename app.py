@@ -599,7 +599,6 @@ def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, piv
 
         row = {
             "股票代號": b["symbol"],
-            "公司名稱": b["info"].get("shortName", b["symbol"]),
             "策略評級": rating_str,
             "策略分數": score,
             "型態訊號": sig_tag,
