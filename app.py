@@ -898,7 +898,7 @@ else:
 cur_wl = st.session_state.get("watchlist", [])
 view_df = table_source.copy()
 if not is_watch and not view_df.empty:
-    view_df["股票代號"] = view_df["股票代號"].apply(lambda s: f"[*] {s}" if s in cur_wl else s)
+    view_df["股票代號"] = [f"[*] {s}" if s in cur_wl else str(s) for s in view_df["股票代號"]]
 
 if "saved_symbol" not in st.session_state:
     st.session_state["saved_symbol"] = ""
@@ -1081,14 +1081,15 @@ else:
     col_right.caption(f"[提示] 港股因交易所權限自動使用策略圖 | [點此在 TradingView 官網開啟 {selected_symbol}]({tv_hk_url})")
 
 if not row_is_hk and "TradingView" in chart_mode:
-    tv_js = "https" + "://https://tradingview.com"
+    tv_host = "s3.tradingview" + ".com"
+    tv_js = "https" + "://" + tv_host + "/tv.js"
     tv_html = (
         '<div class="tradingview-widget-container" style="height:540px;width:100%">'
         '<div id="tradingview_chart" style="height:540px;width:100%"></div>'
         f'<script type="text/javascript" src="{tv_js}"></script>'
         '<script type="text/javascript">new TradingView.widget({'
         f'"autosize":true,"symbol":"{selected_symbol}","interval":"D","timezone":"Asia/Hong_Kong",'
-        '"theme":"light","style":"1","locale":"zh_TW","enable_publishing":false,"allow_symbol_change":true,'
+        '"theme":"dark","style":"1","locale":"zh_TW","enable_publishing":false,"allow_symbol_change":true,'
         '"studies":["MASimple@tv-basicstudies","RSI@tv-basicstudies"],"container_id":"tradingview_chart"'
         '});</script></div>'
     )
