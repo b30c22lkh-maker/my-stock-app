@@ -507,17 +507,22 @@ def init_watchlist():
         else:
             st.session_state["watchlist"] = list(DEFAULT_WATCHLIST)
 
-def update_watchlist(symbol: str, add: bool = True):
+def update_watchlist(symbols, add: bool = True):
+    if isinstance(symbols, str):
+        symbols = [symbols]
     wl = list(st.session_state.get("watchlist", []))
-    if add and symbol not in wl:
-        wl.append(symbol)
-    elif not add and symbol in wl:
-        wl.remove(symbol)
+    if add:
+        for s in symbols:
+            if s and s not in wl:
+                wl.append(s)
+    else:
+        wl = [s for s in wl if s not in symbols]
     st.session_state["watchlist"] = wl
     st.query_params["watch"] = ",".join(wl)
     cur_user = st.session_state.get("wl_user", "")
     if cur_user:
         sync_gist_watchlist(cur_user, action="save", new_list=wl)
+
 
 @st.cache_data(ttl=300, show_spinner=False)
 def load_watchlist_data(symbols: tuple, fh_key: str):
