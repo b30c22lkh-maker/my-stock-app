@@ -458,7 +458,7 @@ def load_raw_market_data(is_hk: bool, is_etf: bool, extra_tickers: tuple, fh_key
                 failed_symbols.append(sym)
                 continue
         bundles = []
-                with ThreadPoolExecutor(max_workers=12) as executor:
+        with ThreadPoolExecutor(max_workers=12) as executor:
             futures = {executor.submit(enrich_single_stock, s, valid_hists.get(s), is_hk, is_etf, fh_key): s for s in valid_hists}
             for future in as_completed(futures):
                 try:
