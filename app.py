@@ -356,11 +356,21 @@ def enrich_single_stock(symbol: str, hist: pd.DataFrame, is_hk: bool, is_etf: bo
     if price <= 0 or (not is_etf and ((not is_hk and price < 15) or (is_hk and price < 1.0))):
         return None
     ticker = yf.Ticker(symbol)
-    info = {}
+    mcap = 5_000_000_000
     try:
-        info = ticker.info or {}
+        mcap = safe_float(ticker.fast_info.get("marketCap"), 5_000_000_000)
     except Exception:
         pass
+    if not is_etf and not is_hk and mcap < 1_000_000_000:
+        return None
+    lot_size = HK_LOT_MAP.get(symbol, 100) if is_hk else 1
+    max_dd = calc_max_drawdown(hist["Close"])
+    info = {}
+    if is_etf or not is_hk:
+        try:
+            info = ticker.info or {}
+        except Exception:
+            pass
     mcap = safe_float(info.get("marketCap") or info.get("totalAssets"), 5_000_000_000)
     if not is_etf and not is_hk and mcap < 1_000_000_000:
         return None
@@ -448,7 +458,7 @@ def load_raw_market_data(is_hk: bool, is_etf: bool, extra_tickers: tuple, fh_key
                 failed_symbols.append(sym)
                 continue
         bundles = []
-        with ThreadPoolExecutor(max_workers=4) as executor:
+                with ThreadPoolExecutor(max_workers=12) as executor:
             futures = {executor.submit(enrich_single_stock, s, valid_hists.get(s), is_hk, is_etf, fh_key): s for s in valid_hists}
             for future in as_completed(futures):
                 try:
