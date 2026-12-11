@@ -312,7 +312,7 @@ if "目標價" in view_df.columns:
     col_cfg["目標價"] = st.column_config.NumberColumn("目標價", format=f"{curr_sym}%.2f")
 
 table_event = col_left.dataframe(
-    styled_df, use_container_width=True, hide_index=True, height=580,
+    styled_df, use_container_width=True, hide_index=True, height=760,
     on_select="rerun", selection_mode=["multi-row", "single-cell"],
     column_config=col_cfg, key=f"vcp_table_{st.session_state['table_nonce']}"
 )
@@ -397,10 +397,9 @@ rating_text = active_row["策略評級"]
 card_color = "#28a745" if score_val >= 4 else ("#ffc107" if score_val == 3 else "#6c757d")
 card_bg = "#d4edda" if score_val >= 4 else ("#fff3cd" if score_val == 3 else "#e9ecef")
 col_right.markdown(
-    f'<div style="background-color:{card_bg}; border-left: 6px solid {card_color}; padding: 12px 16px; border-radius: 8px; margin-bottom: 12px;">'
-    f'<div style="font-size: 14px; color: #666;">策略評級</div>'
-    f'<div style="font-size: 26px; font-weight: bold; color: {card_color};">{rating_text}</div>'
-    f'<div style="font-size: 13px; color: #555;">訊號：{active_row["型態訊號"]} | 最大回撤 {active_row.get("最大回撤(%)", 0)}%</div></div>',
+    f'<div style="background-color:{card_bg}; border-left: 6px solid {card_color}; padding: 8px 14px; border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">'
+    f'<span style="font-size: 20px; font-weight: bold; color: {card_color};">{rating_text}</span>'
+    f'<span style="font-size: 13px; color: #333;">{active_row["型態訊號"]} | 最大回撤 {active_row.get("最大回撤(%)", 0)}%</span></div>',
     unsafe_allow_html=True
 )
 
