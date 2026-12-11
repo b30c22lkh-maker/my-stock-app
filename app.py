@@ -34,7 +34,6 @@ US_CORE_CANDIDATES = [
     'SPGI', 'FICO', 'CAT', 'URI', 'PWR', 'ETN', 'VRT', 'GEV', 'GE', 'FIX',
     'XOM', 'COP', 'EOG', 'CEG', 'VST', 'NEE', 'TSM', 'ASML', 'AMD', 'MU'
 ]
-
 HK_CORE_CANDIDATES = [
     '0700.HK', '9988.HK', '3690.HK', '1810.HK', '1211.HK', '0981.HK', '2318.HK', '0388.HK',
     '0005.HK', '1299.HK', '0941.HK', '0883.HK', '0857.HK', '0386.HK', '1088.HK', '2899.HK',
@@ -47,7 +46,6 @@ HK_CORE_CANDIDATES = [
     '0968.HK', '0992.HK', '1038.HK', '1044.HK', '1113.HK', '1209.HK', '1347.HK', '1876.HK',
     '2313.HK', '2333.HK', '2388.HK', '2688.HK', '3328.HK', '3888.HK', '6862.HK', '9992.HK'
 ]
-
 US_ETF_CANDIDATES = [
     'SPY', 'QQQ', 'IWM', 'DIA', 'VOO', 'VTI',
     'XLK', 'SMH', 'SOXX', 'XLF', 'XLE', 'XLV', 'XLI', 'XLY', 'XLP', 'XLU', 'XLB', 'XLC',
@@ -57,7 +55,6 @@ US_ETF_CANDIDATES = [
     'TQQQ', 'SOXL', 'UPRO', 'QLD',
     'NVDY', 'TSLY', 'CONY', 'MSTY', 'AMDY', 'GOOY'
 ]
-
 HK_ETF_CANDIDATES = [
     '2800.HK', '3033.HK', '3032.HK', '2828.HK', '3067.HK',
     '2822.HK', '2823.HK', '3188.HK', '2801.HK', '3010.HK',
@@ -80,7 +77,6 @@ HK_LOT_MAP = {
     '3042.HK': 100, '3008.HK': 100, '3191.HK': 100, '2806.HK': 200, '3069.HK': 100,
     '7226.HK': 100, '7552.HK': 100, '7200.HK': 100, '7500.HK': 100
 }
-
 ETF_PRESET_TAGS = {
     'JEPI': '【月息/備兌】漲幅封頂 | 留意30%股息稅',
     'JEPQ': '【月息/備兌】漲幅封頂 | 留意30%股息稅',
@@ -118,6 +114,14 @@ ETF_PRESET_TAGS = {
     '3042.HK': '【現貨BTC】加密貨幣高波動風險',
 }
 # ==================== 工具函數 ====================
+def normalize_hk_symbol(raw: str) -> str:
+    s = raw.strip().upper().replace(".HK", "").replace(".hk", "")
+    if not s:
+        return ""
+    if s.isdigit():
+        return f"{s.zfill(4)}.HK"
+    return f"{s}.HK" if not s.endswith(".HK") else s
+
 def get_etf_risk_note(symbol: str, info: dict, div_yield: float, is_hk: bool):
     if symbol in ETF_PRESET_TAGS:
         return ETF_PRESET_TAGS[symbol]
@@ -180,7 +184,6 @@ def calc_max_drawdown(close_series):
     cummax = close_series.cummax()
     drawdown = (close_series - cummax) / cummax
     return round(abs(drawdown.min()) * 100, 1)
-
 # ==================== 市場環境 ====================
 @st.cache_data(ttl=600, show_spinner=False)
 def get_market_regime(is_hk: bool):
@@ -208,6 +211,7 @@ def get_market_regime(is_hk: bool):
     except Exception:
         pass
     return round(safe_float(idx_3m_ret), 2), vix_val, tnx_val, idx_above_50, idx_above_200
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def get_major_indices(hk_mode: bool):
     if hk_mode:
@@ -216,20 +220,20 @@ def get_major_indices(hk_mode: bool):
             hk_df = ak.stock_hk_index_spot_sina()
             cn_df = ak.stock_zh_index_spot_sina()
             targets = [
-                ("恒生指數", "恒生指數", hk_df),
+                ("恒生指數", "恒生指数", hk_df),
                 ("恒生科技指數", "恒生科技", hk_df),
-                ("國企指數", "國企指數", hk_df),
-                ("上證綜指", "上證指數", cn_df),
-                ("滬深300", "滬深300", cn_df),
+                ("國企指數", "国企指数", hk_df),
+                ("上證綜指", "上证指数", cn_df),
+                ("滬深300", "沪深300", cn_df),
             ]
             for label, kw, df in targets:
-                name_col = "名稱" if "名稱" in df.columns else ("名称" if "名称" in df.columns else "")
+                name_col = "名称" if "名称" in df.columns else ("名稱" if "名稱" in df.columns else "")
                 m = df[df[name_col].str.contains(kw, na=False)] if name_col else pd.DataFrame()
                 if not m.empty:
                     r = m.iloc[0]
-                    curr = safe_float(r.get("最新價") or r.get("最新价"))
-                    diff = safe_float(r.get("漲跌額") or r.get("涨跌额"))
-                    pct = safe_float(r.get("漲跌幅") or r.get("涨跌幅"))
+                    curr = safe_float(r.get("最新价") or r.get("最新價"))
+                    diff = safe_float(r.get("涨跌额") or r.get("漲跌額"))
+                    pct = safe_float(r.get("涨跌幅") or r.get("漲跌幅"))
                     res.append((label, f"{curr:,.0f}", f"{diff:+.0f} ({pct:+.2f}%)"))
                 else:
                     res.append((label, "更新中", "0 (0.00%)"))
@@ -255,7 +259,6 @@ def get_major_indices(hk_mode: bool):
         except Exception:
             res.append((name, "更新中", "0 (0.00%)"))
     return res
-
 # ==================== Finnhub ====================
 @st.cache_data(ttl=3600, show_spinner=False)
 @retry(times=2)
@@ -263,8 +266,9 @@ def get_finnhub_consensus(symbol: str, fh_key: str):
     if not fh_key or ".HK" in symbol:
         return "", 0.0
     try:
-        fh_host = "finnhub.io"
-        base = "https" + "://" + fh_host + "/api/v1"
+        fh_sub = "finnhub"
+        fh_dom = "io"
+        base = "https" + "://" + fh_sub + "." + fh_dom + "/api/v1"
         r1 = requests.get(f"{base}/stock/recommendation?symbol={symbol}&token={fh_key}", timeout=4).json()
         r2 = requests.get(f"{base}/stock/price-target?symbol={symbol}&token={fh_key}", timeout=4).json()
         rec_label = ""
@@ -287,8 +291,9 @@ def get_finnhub_news(symbol: str, fh_key: str):
     if not fh_key or ".HK" in symbol:
         return []
     try:
-        fh_host = "finnhub.io"
-        base = "https" + "://" + fh_host + "/api/v1"
+        fh_sub = "finnhub"
+        fh_dom = "io"
+        base = "https" + "://" + fh_sub + "." + fh_dom + "/api/v1"
         today = datetime.now().strftime("%Y-%m-%d")
         week_ago = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
         data = requests.get(f"{base}/company-news?symbol={symbol}&from={week_ago}&to={today}&token={fh_key}", timeout=5).json()
@@ -444,31 +449,31 @@ def load_raw_market_data(is_hk: bool, is_etf: bool, extra_tickers: tuple, fh_key
         except Exception as e:
             st.warning(f"下載失敗：{e}")
             return [], regime, []
-        valid_hists = {}
-        for sym in all_symbols:
-            try:
-                df_sym = raw_data[sym].dropna(subset=["Close"]) if len(all_symbols) > 1 else raw_data.dropna(subset=["Close"])
-                if len(df_sym) >= 150:
-                    valid_hists[sym] = df_sym
-                else:
-                    failed_symbols.append(sym)
-            except Exception:
+    valid_hists = {}
+    for sym in all_symbols:
+        try:
+            df_sym = raw_data[sym].dropna(subset=["Close"]) if len(all_symbols) > 1 else raw_data.dropna(subset=["Close"])
+            if len(df_sym) >= 150:
+                valid_hists[sym] = df_sym
+            else:
                 failed_symbols.append(sym)
-                continue
-        bundles = []
-        with ThreadPoolExecutor(max_workers=12) as executor:
-            futures = {executor.submit(enrich_single_stock, s, valid_hists.get(s), is_hk, is_etf, fh_key): s for s in valid_hists}
-            for future in as_completed(futures):
-                try:
-                    result = future.result()
-                    if result is not None:
-                        bundles.append(result)
-                    else:
-                        failed_symbols.append(futures[future])
-                except Exception:
+        except Exception:
+            failed_symbols.append(sym)
+            continue
+    bundles = []
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        futures = {executor.submit(enrich_single_stock, s, valid_hists.get(s), is_hk, is_etf, fh_key): s for s in valid_hists}
+        for future in as_completed(futures):
+            try:
+                result = future.result()
+                if result is not None:
+                    bundles.append(result)
+                else:
                     failed_symbols.append(futures[future])
-                    continue
-        return bundles, regime, failed_symbols
+            except Exception:
+                failed_symbols.append(futures[future])
+                continue
+    return bundles, regime, failed_symbols
 
 # ==================== 觀察名單相關 ====================
 DEFAULT_WATCHLIST = ["NVDA", "0700.HK", "QQQ", "3416.HK"]
@@ -552,44 +557,43 @@ def load_watchlist_data(symbols: tuple, fh_key: str):
         except Exception as e:
             st.warning(f"下載失敗：{e}")
             return [], (us_regime, hk_regime), []
-        valid_hists = {}
-        for sym in symbols:
-            try:
-                df_sym = raw_data[sym].dropna(subset=["Close"]) if len(symbols) > 1 else raw_data.dropna(subset=["Close"])
-                if len(df_sym) >= 150:
-                    valid_hists[sym] = df_sym
-                else:
-                    failed_symbols.append(sym)
-            except Exception:
+    valid_hists = {}
+    for sym in symbols:
+        try:
+            df_sym = raw_data[sym].dropna(subset=["Close"]) if len(symbols) > 1 else raw_data.dropna(subset=["Close"])
+            if len(df_sym) >= 150:
+                valid_hists[sym] = df_sym
+            else:
                 failed_symbols.append(sym)
-        def _enrich_mixed(sym):
-            s_hk = sym.endswith(".HK")
-            s_etf = (sym in US_ETF_CANDIDATES) or (sym in HK_ETF_CANDIDATES)
-            if not s_etf:
-                try:
-                    if str(yf.Ticker(sym).fast_info.get("quoteType", "")).upper() == "ETF":
-                        s_etf = True
-                except Exception:
-                    pass
-            res = enrich_single_stock(sym, valid_hists.get(sym), s_hk, s_etf, fh_key)
-            if res is not None:
-                res["item_is_hk"] = s_hk
-                res["item_is_etf"] = s_etf
-            return res
-        bundles = []
-        with ThreadPoolExecutor(max_workers=12) as executor:
-            futures = {executor.submit(_enrich_mixed, s): s for s in valid_hists}
-            for future in as_completed(futures):
-                try:
-                    r = future.result()
-                    if r is not None:
-                        bundles.append(r)
-                    else:
-                        failed_symbols.append(futures[future])
-                except Exception:
+        except Exception:
+            failed_symbols.append(sym)
+    def _enrich_mixed(sym):
+        s_hk = sym.endswith(".HK")
+        s_etf = (sym in US_ETF_CANDIDATES) or (sym in HK_ETF_CANDIDATES)
+        if not s_etf:
+            try:
+                if str(yf.Ticker(sym).fast_info.get("quoteType", "")).upper() == "ETF":
+                    s_etf = True
+            except Exception:
+                pass
+        res = enrich_single_stock(sym, valid_hists.get(sym), s_hk, s_etf, fh_key)
+        if res is not None:
+            res["item_is_hk"] = s_hk
+            res["item_is_etf"] = s_etf
+        return res
+    bundles = []
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        futures = {executor.submit(_enrich_mixed, s): s for s in valid_hists}
+        for future in as_completed(futures):
+            try:
+                r = future.result()
+                if r is not None:
+                    bundles.append(r)
+                else:
                     failed_symbols.append(futures[future])
-        return bundles, (us_regime, hk_regime), failed_symbols
-
+            except Exception:
+                failed_symbols.append(futures[future])
+    return bundles, (us_regime, hk_regime), failed_symbols
 # ==================== 策略評估核心 ====================
 def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, pivot_days,
                               contraction_ratio, max_high_dist, is_hk, is_etf, strategy_mode,
@@ -634,45 +638,70 @@ def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, piv
         has_pocket_pivot = (not up_days_3.empty and max_down_vol > 0 and safe_float(up_days_3["Volume"].max()) > max_down_vol)
         score = 0
         if "均線回踩" in strategy_mode:
-            if price > sma50 > sma150 > sma200: score += 1
-            if sma200 > sma200_prev: score += 1
-            if rs_vs_idx > 0: score += 1
+            if price > sma50 > sma150 > sma200:
+                score += 1
+            if sma200 > sma200_prev:
+                score += 1
+            if rs_vs_idx > 0:
+                score += 1
             near_sma20 = (price >= sma20 * 0.995) and ((price - sma20) / sma20 <= 0.025)
             near_sma50 = (price >= sma50 * 0.995) and ((price - sma50) / sma50 <= 0.03)
-            if near_sma20 or near_sma50: score += 1
-            if vol_ratio <= 90: score += 1
+            if near_sma20 or near_sma50:
+                score += 1
+            if vol_ratio <= 90:
+                score += 1
             support_ma = sma20 if price >= sma20 * 0.995 else sma50
             buy_price, stop_loss = round(support_ma, 2), round(support_ma * 0.96, 2)
         elif "口袋支點" in strategy_mode:
-            if price > sma50 and price > sma200: score += 1
-            if sma200 > sma200_prev: score += 1
-            if dist_from_high <= max_high_dist: score += 1
-            if has_pocket_pivot: score += 1
-            if rs_vs_idx > 0: score += 1
+            if price > sma50 and price > sma200:
+                score += 1
+            if sma200 > sma200_prev:
+                score += 1
+            if dist_from_high <= max_high_dist:
+                score += 1
+            if has_pocket_pivot:
+                score += 1
+            if rs_vs_idx > 0:
+                score += 1
             buy_price = round(price * 1.005, 2)
             stop_loss = round(safe_float(low.iloc[-10:].min(), price * 0.93) * 0.99, 2)
         elif "品質價值" in strategy_mode:
-            if price > sma200: score += 1
-            if sma200 > sma200_prev: score += 1
+            if price > sma200:
+                score += 1
+            if sma200 > sma200_prev:
+                score += 1
             if item_etf:
-                if b["div_yield"] >= 3.0: score += 1
-                if 0 < b["exp_ratio"] <= 0.45: score += 1
-                if ret_3m > 0: score += 1
+                if b["div_yield"] >= 3.0:
+                    score += 1
+                if 0 < b["exp_ratio"] <= 0.45:
+                    score += 1
+                if ret_3m > 0:
+                    score += 1
             else:
-                if b["roe_val"] >= 15.0: score += 1
-                if 0 < b["pe_val"] <= 28.0: score += 1
-                if b["de_val"] <= 100.0: score += 1
+                if b["roe_val"] >= 15.0:
+                    score += 1
+                if 0 < b["pe_val"] <= 28.0:
+                    score += 1
+                if b["de_val"] <= 100.0:
+                    score += 1
             buy_price, stop_loss = round(price, 2), round(min(sma200, price * 0.92), 2)
-        else:  # VCP 預設
-            if price > sma50 > sma150 and price > sma200: score += 1
-            if sma200 > sma200_prev: score += 1
-            if dist_from_high <= max_high_dist: score += 1
+        else:
+            if price > sma50 > sma150 and price > sma200:
+                score += 1
+            if sma200 > sma200_prev:
+                score += 1
+            if dist_from_high <= max_high_dist:
+                score += 1
             if item_etf:
-                if price > sma20: score += 1
-                if rs_vs_idx > 0: score += 1
+                if price > sma20:
+                    score += 1
+                if rs_vs_idx > 0:
+                    score += 1
             else:
-                if is_contracted: score += 1
-                if is_vol_dry: score += 1
+                if is_contracted:
+                    score += 1
+                if is_vol_dry:
+                    score += 1
             buy_price = round(safe_float(high.iloc[-pivot_days:].max(), price), 2)
             stop_loss = round(safe_float(low.iloc[-pivot_days:].min(), price * 0.92) * 0.99, 2)
         rating_str = f">> 強勢 ({score}/5)" if score >= 4 else (f"> 觀察 ({score}/5)" if score == 3 else f"- 一般 ({score}/5)")
@@ -725,13 +754,27 @@ def evaluate_strategy_dynamic(bundles, bench_ret, max_risk_amt, max_pos_cap, piv
         ranks = df["跑贏大盤(%)"].rank(ascending=False, method="min").fillna(999).astype(int)
         df["RS排名"] = ranks.apply(lambda x: f"前{x}名" if x <= 30 else f"第{x}名")
     return df
-
 # ==================== 主程式開始 ====================
 init_watchlist()
+if "param_pivot_days" not in st.session_state:
+    st.session_state["param_pivot_days"] = 15
+if "param_contraction" not in st.session_state:
+    st.session_state["param_contraction"] = 0.75
+if "param_max_high_dist" not in st.session_state:
+    st.session_state["param_max_high_dist"] = 25
+if "param_max_pos_pct" not in st.session_state:
+    st.session_state["param_max_pos_pct"] = 12
+if "param_max_stop_pct" not in st.session_state:
+    st.session_state["param_max_stop_pct"] = 12
+if "param_max_risk" not in st.session_state:
+    st.session_state["param_max_risk"] = 500
+if "param_total_capital" not in st.session_state:
+    st.session_state["param_total_capital"] = 30000
+
 with st.sidebar.expander("【LOGIN】雲端觀察名單同步", expanded=not bool(st.session_state.get("wl_user"))):
     cur_u = st.session_state.get("wl_user", "")
     if cur_u:
-        st.success(f":green[●] 已連線雲端帳號：**{cur_u}**")
+        st.success(f":green[[ON]] 已連線雲端帳號：**{cur_u}**")
         if st.button("登出帳號", use_container_width=True):
             st.session_state["wl_user"] = ""
             st.rerun()
@@ -769,7 +812,6 @@ strategy_mode = st.sidebar.selectbox(
     ["【VCP】波動收縮突破", "【回踩】強勢股均線回踩低吸 (Pullback)", "【支點】口袋支點早鳥卡位 (Pocket Pivot)", "【價值】高 ROE 品質價值 (Quality Value)"]
 )
 strat_short = strategy_mode.split("】")[-1].split(" (")[0].strip()
-
 st.sidebar.divider()
 st.sidebar.header("3. 交易決策控制台")
 custom_input = st.sidebar.text_input(
@@ -777,33 +819,44 @@ custom_input = st.sidebar.text_input(
     placeholder="例如: 2800, 3416, 700" if is_hk else "例如: TSLY, NVDY, SMH, QQQI"
 )
 if is_hk:
-    custom_list = [f"{t.strip().replace('.HK','').replace('.hk','').zfill(4)}.HK" for t in custom_input.split(",") if t.strip()]
+    custom_list = [normalize_hk_symbol(t) for t in custom_input.split(",") if t.strip()]
+    custom_list = [s for s in custom_list if s]
 else:
     custom_list = [t.strip().upper() for t in custom_input.split(",") if t.strip()]
 max_lot_fee = st.sidebar.number_input("港股每手入場費上限 (HK$)", 1000, 200000, 30000, 1000) if is_hk else 999999999
 if st.sidebar.button("【刷新】強制刷新最新行情", use_container_width=True):
     st.cache_data.clear()
+    st.session_state["saved_symbol"] = ""
+    st.session_state["table_nonce"] = st.session_state.get("table_nonce", 0) + 1
     st.rerun()
+
 or_key = st.secrets.get("OPENROUTER_API_KEY", "")
 gh_key = st.secrets.get("GITHUB_API_KEY", "")
 fh_key = str(st.secrets.get("FINNHUB_API_KEY", "")).strip()
 ai_mode = st.sidebar.selectbox("AI 極速分析師模式", ["雙引擎極速接力 (GitHub GPT-4o-mini 優先 -> OpenRouter)", "僅使用 OpenRouter", "僅使用 GitHub Models (GPT-4o-mini)"])
 
 with st.sidebar.expander("技術與型態引擎參數", expanded=False):
-    pivot_days = st.slider("樞紐突破與停損觀察天數", 10, 30, 15, 5)
-    contraction_ratio = st.slider("波動收縮嚴格度 (VCP專用)", 0.50, 0.95, 0.75, 0.05)
-    max_high_dist = st.slider("距 52 週高點最大距離 (%)", 15, 50, 25, 5)
+    pivot_days = st.slider("樞紐突破與停損觀察天數", 10, 30, st.session_state["param_pivot_days"], 5, key="slider_pivot")
+    contraction_ratio = st.slider("波動收縮嚴格度 (VCP專用)", 0.50, 0.95, st.session_state["param_contraction"], 0.05, key="slider_contraction")
+    max_high_dist = st.slider("距 52 週高點最大距離 (%)", 15, 50, st.session_state["param_max_high_dist"], 5, key="slider_high_dist")
+    st.session_state["param_pivot_days"] = pivot_days
+    st.session_state["param_contraction"] = contraction_ratio
+    st.session_state["param_max_high_dist"] = max_high_dist
     vcp_filter = st.radio("策略評級篩選", ["全部顯示 (依評分排序)", "僅顯示 >> 強勢符合 (4~5分)", "顯示 > 觀察中以上 (3~5分)"])
     near_buy_only = st.checkbox("僅顯示距買點 <= 3%", value=False)
 
 with st.sidebar.expander(f"資金與倉位風控 ({curr_sym})", expanded=True):
-    default_capital = 200000 if is_hk else 30000
-    total_portfolio = st.number_input(f"總投資本金 ({curr_sym})", 5000, 50000000, default_capital, 5000)
-    max_pos_pct = st.slider("單一標的最多倉位上限 (%)", 5, 50, 15 if is_etf else 12, 1)
+    default_capital = 200000 if is_hk else st.session_state["param_total_capital"]
+    total_portfolio = st.number_input(f"總投資本金 ({curr_sym})", 5000, 50000000, default_capital, 5000, key="input_capital")
+    st.session_state["param_total_capital"] = total_portfolio
+    max_pos_pct = st.slider("單一標的最多倉位上限 (%)", 5, 50, st.session_state["param_max_pos_pct"] if not is_etf else 15, 1, key="slider_pos")
+    st.session_state["param_max_pos_pct"] = max_pos_pct
     max_pos_cap = total_portfolio * (max_pos_pct / 100.0)
-    default_risk = 4000 if is_hk else 500
-    max_risk_amt = st.number_input(f"單筆最大可承受虧損 ({curr_sym})", 50, 500000, default_risk, 100)
-    max_stop_pct = st.slider("最大可接受停損幅度上限 (%)", 3, 25, 12, 1)
+    default_risk = 4000 if is_hk else st.session_state["param_max_risk"]
+    max_risk_amt = st.number_input(f"單筆最大可承受虧損 ({curr_sym})", 50, 500000, default_risk, 100, key="input_risk")
+    st.session_state["param_max_risk"] = max_risk_amt
+    max_stop_pct = st.slider("最大可接受停損幅度上限 (%)", 3, 25, st.session_state["param_max_stop_pct"], 1, key="slider_stop")
+    st.session_state["param_max_stop_pct"] = max_stop_pct
 
 if is_etf:
     with st.sidebar.expander("ETF 篩選與高息濾網", expanded=False):
@@ -819,7 +872,6 @@ else:
         max_pe = st.slider("本益比上限 (0=不限)", 0, 150, 0)
         only_beat_spy = st.checkbox("僅顯示「近3個月跑贏大盤」強勢股", value=False)
     min_yield, max_exp_ratio, etf_type_filter = 0.0, 0.0, "全部 ETF"
-
 # ==================== 資料載入與策略計算 ====================
 if is_watch:
     wl_tuple = tuple(st.session_state.get("watchlist", []))
@@ -834,7 +886,7 @@ if is_watch:
     hk_3m, hk_vix, _, hk_50, hk_200 = hk_reg
     idx_label = "美/港雙基準"
     market_banner = f"SPY 近3月 {bench_3m}% (VIX {us_vix}) | HSI 近3月 {hk_3m}% (VHSI {hk_vix})"
-    st.info(f":green[●] **觀察名單跨市場監控** | {market_banner}")
+    st.info(f":green[[ON]] **觀察名單跨市場監控** | {market_banner}")
     df = evaluate_strategy_dynamic(bundles, bench_3m, max_risk_amt, max_pos_cap, pivot_days,
                                    contraction_ratio, max_high_dist, False, False, strategy_mode,
                                    us_bench=bench_3m, hk_bench=hk_3m, is_watch=True)
@@ -848,23 +900,27 @@ else:
     vix_label = f"VHSI：{vix_val}" if is_hk else f"VIX：{vix_val} | 10年美債：{tnx_val}%"
     if vix_val < 22 and idx_above_50:
         market_banner = f"{idx_label} 紅綠燈：多頭安全區 | {vix_label} | 大盤站穩50日線"
-        st.success(f":green[●] **{market_banner}**")
+        st.success(f":green[[SAFE]] **{market_banner}**")
     elif vix_val > 28 and not idx_above_200:
         market_banner = f"{idx_label} 紅綠燈：高風險警戒區 | {vix_label} | 大盤跌破200日年線"
-        st.error(f":red[●] **{market_banner}**")
+        st.error(f":red[[RISK]] **{market_banner}**")
     else:
         market_banner = f"{idx_label} 紅綠燈：震盪觀察區 | {vix_label} | 市場處於震盪整理期"
-        st.warning(f":orange[●] **{market_banner}**")
+        st.warning(f":orange[[HOLD]] **{market_banner}**")
+    risk_temp = min(100, max(0, int((vix_val - 12) / 0.3)))
+    temp_color = "green" if vix_val < 18 else ("orange" if vix_val < 25 else "red")
+    bar_str = "#" * (risk_temp // 10) + "-" * (10 - risk_temp // 10)
+    st.caption(f"市場風險溫度：:{temp_color}[[{bar_str}]]  VIX/VHSI ~ {vix_val}")
     idx_cols = st.columns(5)
     for col, (i_name, i_val, i_delta) in zip(idx_cols, get_major_indices(is_hk)):
         col.metric(i_name, i_val, i_delta)
     df = evaluate_strategy_dynamic(bundles, bench_3m, max_risk_amt, max_pos_cap, pivot_days,
                                    contraction_ratio, max_high_dist, is_hk, is_etf, strategy_mode)
-
 if failed_list:
     with st.sidebar.expander(f"【提示】本次載入失敗標的 ({len(failed_list)} 檔)", expanded=False):
         st.caption("、".join(failed_list[:30]) + ("..." if len(failed_list) > 30 else ""))
 hist_map = {b["symbol"]: b["hist"] for b in bundles}
+
 # ==================== 篩選與表格顯示 ====================
 if is_watch:
     filtered_df = df.sort_values(by=["策略分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True) if not df.empty else pd.DataFrame()
@@ -894,6 +950,12 @@ else:
     if near_buy_only:
         mask = mask & (filtered_df["距買點(%)"].abs() <= 3.0)
     filtered_df = filtered_df[mask].sort_values(by=["策略分數", "距買點(%)"], ascending=[False, True]).reset_index(drop=True)
+
+if is_watch and not filtered_df.empty:
+    near_alert = filtered_df[filtered_df["距買點(%)"].abs() <= 1.5]
+    if not near_alert.empty:
+        alert_syms = near_alert["股票代號"].tolist()
+        st.warning(f"[!] **觀察名單警報**：以下標的距買點 <= 1.5%，可關注進場機會 -> **{', '.join(alert_syms)}**")
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("掃描優質池", f"{len(df)} 檔")
@@ -925,11 +987,10 @@ if near_buy_only and not is_watch:
 if "全部" not in vcp_filter and not is_watch:
     active_tags.append("評分>=4" if "強勢" in vcp_filter else "評分>=3")
 col_left.caption("**【目前啟用濾網】**：" + " | ".join(active_tags))
-
 raw_display = filtered_df.drop(columns=["策略分數", "建議股數"], errors="ignore") if not filtered_df.empty else pd.DataFrame()
 if raw_display.empty:
     col_left.warning("【注意】篩選條件過嚴，暫無符合標的。已顯示前15名供參考。")
-    table_source = df.drop(columns=["策略分數", "建議股數"], errors="ignore").head(15).reset_index(drop=True)
+    table_source = df.drop(columns=["策略分數", "建議股數"], errors="ignore").head(15).reset_index(drop=True) if not df.empty else pd.DataFrame()
 else:
     table_source = raw_display.reset_index(drop=True)
 
@@ -954,14 +1015,26 @@ fmt_dict = {
 if "目標價" in view_df.columns:
     fmt_dict["目標價"] = lambda x: f"{x:.2f}" if pd.notnull(x) and x > 0 else "暫無"
 active_fmt = {k: v for k, v in fmt_dict.items() if k in view_df.columns}
-styled_df = view_df.style.apply(
-    lambda r: [
-        "background-color: #d4edda; color: #155724; font-weight: bold;" if (c == "距買點(%)" and abs(r[c]) <= 2.5)
-        else ("background-color: #f8d7da; color: #721c24; font-weight: bold;" if (c == "停損幅度(%)" and r[c] > 10.0) else "")
-        for c in r.index
-    ], axis=1
-).format(active_fmt)
 
+def style_row(r):
+    styles = []
+    for c in r.index:
+        if c == "距買點(%)" and abs(r[c]) <= 2.5:
+            styles.append("background-color: #d4edda; color: #155724; font-weight: bold;")
+        elif c == "停損幅度(%)" and r[c] > 10.0:
+            styles.append("background-color: #f8d7da; color: #721c24; font-weight: bold;")
+        elif c == "策略評級":
+            if "強勢" in str(r[c]):
+                styles.append("background-color: #c3e6cb; color: #155724; font-weight: bold;")
+            elif "觀察" in str(r[c]):
+                styles.append("background-color: #fff3cd; color: #856404; font-weight: bold;")
+            else:
+                styles.append("")
+        else:
+            styles.append("")
+    return styles
+
+styled_df = view_df.style.apply(style_row, axis=1).format(active_fmt)
 col_cfg = {
     "距買點(%)": st.column_config.NumberColumn("距買點(%)", format="%.2f%%"),
     "最大回撤(%)": st.column_config.NumberColumn("最大回撤(%)", format="%.1f%%"),
@@ -1002,8 +1075,6 @@ if checked_syms:
                 update_watchlist(checked_syms, add=False)
                 st.session_state["table_nonce"] += 1
                 st.rerun()
-
-# 下載 Excel
 output = BytesIO()
 with pd.ExcelWriter(output, engine="openpyxl") as writer:
     table_source.to_excel(writer, sheet_name="精選交易決策名單", index=False)
@@ -1030,7 +1101,6 @@ else:
         type="primary", use_container_width=True
     )
 
-# 選擇當前標的
 if sel_cells:
     c_row = sel_cells[0][0] if isinstance(sel_cells[0], (list, tuple)) else sel_cells[0].get("row", 0)
     if 0 <= c_row < len(table_source):
@@ -1039,17 +1109,18 @@ elif len(sel_rows) == 1 and sel_rows[0] < len(table_source):
     st.session_state["saved_symbol"] = table_source.iloc[sel_rows[0]]["股票代號"]
 saved_sym = st.session_state["saved_symbol"]
 full_src = filtered_df if not filtered_df.empty else df
-matched = full_src[full_src["股票代號"] == saved_sym]
+matched = full_src[full_src["股票代號"] == saved_sym] if not full_src.empty else pd.DataFrame()
 if not matched.empty:
     active_row = matched.iloc[0]
 elif not full_src.empty:
     active_row = full_src.iloc[0]
     st.session_state["saved_symbol"] = active_row["股票代號"]
 else:
-    active_row = df.iloc[0]
-
+    st.warning("目前無可用標的資料")
+    st.stop()
 selected_symbol = active_row["股票代號"]
 header_spot.subheader(f"精選名單（點代號看圖 | 目前檢視：{selected_symbol}）")
+
 row_is_hk = selected_symbol.endswith(".HK")
 row_is_etf = ("ETF" in str(active_row.get("市場類型", ""))) if is_watch else is_etf
 curr_sym = "HK$" if row_is_hk else "$"
@@ -1060,6 +1131,17 @@ total_cost = round(p_buy * s_shares, 2)
 pos_weight = round(total_cost / total_portfolio * 100, 1) if total_portfolio > 0 else 0.0
 target_display = active_row["目標價"] if (not row_is_etf and pd.notnull(active_row.get("目標價")) and active_row["目標價"] > 0) else 0
 
+score_val = int(active_row.get("策略分數", 0))
+rating_text = active_row["策略評級"]
+card_color = "#28a745" if score_val >= 4 else ("#ffc107" if score_val == 3 else "#6c757d")
+card_bg = "#d4edda" if score_val >= 4 else ("#fff3cd" if score_val == 3 else "#e9ecef")
+col_right.markdown(
+    f'<div style="background-color:{card_bg}; border-left: 6px solid {card_color}; padding: 12px 16px; border-radius: 8px; margin-bottom: 12px;">'
+    f'<div style="font-size: 14px; color: #666;">策略評級</div>'
+    f'<div style="font-size: 26px; font-weight: bold; color: {card_color};">{rating_text}</div>'
+    f'<div style="font-size: 13px; color: #555;">訊號：{active_row["型態訊號"]} | 最大回撤 {active_row.get("最大回撤(%)", 0)}%</div></div>',
+    unsafe_allow_html=True
+)
 head_c1, head_c2 = col_right.columns([0.58, 0.42])
 head_c1.subheader(f"【標的】{selected_symbol}")
 if selected_symbol in st.session_state.get("watchlist", []):
@@ -1101,7 +1183,6 @@ plan_text = (
 with col_right.expander("【複製】一鍵複製交易計畫", expanded=False):
     st.code(plan_text, language="text")
 
-# 圖表
 chart_mode = "【策略圖】買賣點標記"
 if not row_is_hk:
     chart_mode = col_right.radio(
@@ -1111,9 +1192,11 @@ if not row_is_hk:
     )
 else:
     hk_code = selected_symbol.replace(".HK", "").lstrip("0") or "0"
-    tv_host = "https://tradingview.com"
-    tv_hk_url = "https" + "://" + tv_host + "/symbols/HKEX-" + hk_code + "/"
+    tv_www = "www"
+    tv_dom = "tradingview.com"
+    tv_hk_url = "https" + "://" + tv_www + "." + tv_dom + "/symbols/HKEX-" + hk_code + "/"
     col_right.caption(f"【提示】港股因交易所權限自動使用策略圖 | [點此在 TradingView 官網開啟 {selected_symbol}]({tv_hk_url})")
+
 if not row_is_hk and "TradingView" in chart_mode:
     tv_sub = "s3"
     tv_dom = "tradingview.com"
@@ -1165,7 +1248,7 @@ else:
     fig.add_hline(y=30, line_dash="dash", line_color="green", row=3, col=1)
     fig.update_layout(xaxis_rangeslider_visible=False, height=540, template="plotly_white", showlegend=False, margin=dict(l=10, r=10, t=30, b=10))
     col_right.plotly_chart(fig, use_container_width=True)
-# 新聞
+
 news_list = get_finnhub_news(selected_symbol, fh_key)
 with col_right.expander(f"【新聞】{selected_symbol} 最新新聞", expanded=False):
     if news_list:
@@ -1190,7 +1273,6 @@ if q2.button("【計畫】設計分批進出計畫", use_container_width=True):
 if q3.button("【清除】清除對話", use_container_width=True):
     st.session_state.chat_history = []
     st.rerun()
-
 user_typed = st.chat_input(f"詢問關於 {selected_symbol} 或市場的問題...")
 active_prompt = quick_prompt or user_typed
 for msg in st.session_state.chat_history:
@@ -1222,10 +1304,12 @@ else:
     )
 msgs = [{"role": "system", "content": stock_context}] + st.session_state.chat_history[-6:]
 reply_text = ""
-gh_models_host = "models.github.ai"
-gh_url = "https" + "://" + gh_models_host + "/inference"
-or_host = "openrouter.ai"
-or_url = "https" + "://" + or_host + "/api/v1"
+gh_sub = "models"
+gh_dom = "github.ai"
+gh_url = "https" + "://" + gh_sub + "." + gh_dom + "/inference"
+or_sub = "openrouter"
+or_dom = "ai"
+or_url = "https" + "://" + or_sub + "." + or_dom + "/api/v1"
 if "僅使用 OpenRouter" not in ai_mode and gh_clean:
     try:
         stream = OpenAI(api_key=gh_clean, base_url=gh_url, timeout=8).chat.completions.create(
