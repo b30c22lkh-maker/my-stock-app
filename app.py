@@ -1102,8 +1102,6 @@ with col_right.expander("【複製】一鍵複製交易計畫", expanded=False):
 
 # 圖表
 chart_mode = "【策略圖】買賣點標記"
-# 圖表
-chart_mode = "【策略圖】買賣點標記"
 if not row_is_hk:
     chart_mode = col_right.radio(
         "圖表引擎",
@@ -1115,7 +1113,6 @@ else:
     tv_host = "https://tradingview.com"
     tv_hk_url = "https" + "://" + tv_host + "/symbols/HKEX-" + hk_code + "/"
     col_right.caption(f"【提示】港股因交易所權限自動使用策略圖 | [點此在 TradingView 官網開啟 {selected_symbol}]({tv_hk_url})")
-
 if not row_is_hk and "TradingView" in chart_mode:
     tv_s3_host = "https://tradingview.com"
     tv_js = "https" + "://" + tv_s3_host + "/tv.js"
