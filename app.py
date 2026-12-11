@@ -1114,8 +1114,9 @@ else:
     tv_hk_url = "https" + "://" + tv_host + "/symbols/HKEX-" + hk_code + "/"
     col_right.caption(f"【提示】港股因交易所權限自動使用策略圖 | [點此在 TradingView 官網開啟 {selected_symbol}]({tv_hk_url})")
 if not row_is_hk and "TradingView" in chart_mode:
-    tv_s3_host = "https://tradingview.com"
-    tv_js = "https" + "://" + tv_s3_host + "/tv.js"
+    tv_sub = "s3"
+    tv_dom = "tradingview.com"
+    tv_js = "https" + "://" + tv_sub + "." + tv_dom + "/tv.js"
     tv_html = (
         '<div class="tradingview-widget-container" style="height:540px;width:100%">'
         '<div id="tradingview_chart" style="height:540px;width:100%"></div>'
@@ -1128,7 +1129,6 @@ if not row_is_hk and "TradingView" in chart_mode:
     )
     with col_right:
         components.html(tv_html, height=550)
-
 else:
     hist = hist_map.get(selected_symbol)
     hist = yf.Ticker(selected_symbol).history(period="1y") if (hist is None or hist.empty) else hist.copy()
