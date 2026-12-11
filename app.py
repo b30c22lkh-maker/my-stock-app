@@ -488,8 +488,9 @@ def sync_gist_watchlist(user: str, action: str = "load", new_list: list = None):
     token = str(st.secrets.get("GITHUB_API_KEY", "")).strip()
     if not gist_id or not token:
         return None
-    gh_api_host = "https://github.com"
-    url = "https" + "://" + gh_api_host + "/gists/" + gist_id
+    gh_sub = "api"
+    gh_dom = "github.com"
+    url = "https" + "://" + gh_sub + "." + gh_dom + "/gists/" + gist_id
     headers = {"Authorization": f"token {token}", "Accept": "application/vnd.github.v3+json"}
     try:
         r = requests.get(url, headers=headers, timeout=6)
