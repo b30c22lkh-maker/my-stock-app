@@ -462,8 +462,8 @@ if not row_is_hk and "TradingView" in chart_mode:
     tv_dom = "tradingview.com"
     tv_js = "https" + "://" + tv_sub + "." + tv_dom + "/tv.js"
     tv_html = (
-        '<div class="tradingview-widget-container" style="height:540px;width:100%">'
-        '<div id="tradingview_chart" style="height:540px;width:100%"></div>'
+        '<div class="tradingview-widget-container" style="height:450px;width:100%">'
+        '<div id="tradingview_chart" style="height:450px;width:100%"></div>'
         f'<script type="text/javascript" src="{tv_js}"></script>'
         '<script type="text/javascript">new TradingView.widget({'
         f'"autosize":true,"symbol":"{selected_symbol}","interval":"D","timezone":"Asia/Hong_Kong",'
@@ -472,7 +472,7 @@ if not row_is_hk and "TradingView" in chart_mode:
         '});</script></div>'
     )
     with col_right:
-        components.html(tv_html, height=550)
+        components.html(tv_html, height=460)
 else:
     hist = hist_map.get(selected_symbol)
     hist = yf.Ticker(selected_symbol).history(period="1y") if (hist is None or hist.empty) else hist.copy()
@@ -506,8 +506,9 @@ else:
     fig.add_trace(go.Scatter(x=hist.index, y=hist["RSI"], mode="lines", name="RSI", line=dict(color="purple", width=1.4)), row=3, col=1)
     fig.add_hline(y=70, line_dash="dash", line_color="red", row=3, col=1)
     fig.add_hline(y=30, line_dash="dash", line_color="green", row=3, col=1)
-    fig.update_layout(xaxis_rangeslider_visible=False, height=540, template="plotly_white", showlegend=False, margin=dict(l=10, r=10, t=30, b=10))
+    fig.update_layout(xaxis_rangeslider_visible=False, height=450, template="plotly_white", showlegend=False, margin=dict(l=10, r=10, t=30, b=10))
     col_right.plotly_chart(fig, use_container_width=True)
+
 news_list = get_finnhub_news(selected_symbol, fh_key)
 with col_right.expander(f"【新聞】{selected_symbol} 最新新聞", expanded=False):
     if news_list:
