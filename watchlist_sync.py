@@ -77,51 +77,44 @@ def load_watchlist_data(symbols: tuple, fh_key: str):
     if not symbols:
         return [], (us_regime, hk_regime), []
     failed_symbols = []
-    with st.spinner(f"正在同步【觀察名單】共 {len(symbols)} 檔跨市場標的..."):
+    def _fetch_and_enrich(sym):
         try:
-            raw_data = yf.download(list(symbols), period="1y", group_by="ticker",
-                                   threads=True, progress=False, auto_adjust=True)
-        except Exception as e:
-            st.warning(f"下載失敗：{e}")
-            return [], (us_regime, hk_regime), []
-    valid_hists = {}
-    for sym in symbols:
-        try:
-            df_sym = raw_data[sym].dropna(subset=["Close"]) if len(symbols) > 1 else raw_data.dropna(subset=["Close"])
-            if len(df_sym) >= 150:
-                valid_hists[sym] = df_sym
-            else:
-                failed_symbols.append(sym)
+            df_sym = yf.Ticker(sym).history(period="1y", auto_adjust=True)
+            if df_sym is None or df_sym.empty or "Close" not in df_sym.columns:
+                return None
+            df_sym = df_sym.dropna(subset=["Close"])
+            if len(df_sym) < 150:
+                return None
+            s_hk = sym.endswith(".HK")
+            s_etf = (sym in US_ETF_CANDIDATES) or (sym in HK_ETF_CANDIDATES)
+            if not s_etf:
+                try:
+                    q_type = str(yf.Ticker(sym).fast_info.get("quoteType", "")).upper()
+                    if q_type == "ETF":
+                        s_etf = True
+                except Exception:
+                    pass
+            res = enrich_single_stock(sym, df_sym, s_hk, s_etf, fh_key)
+            if res is not None:
+                res["item_is_hk"] = s_hk
+                res["item_is_etf"] = s_etf
+            return res
         except Exception:
-            failed_symbols.append(sym)
-
-    def _enrich_mixed(sym):
-        s_hk = sym.endswith(".HK")
-        s_etf = (sym in US_ETF_CANDIDATES) or (sym in HK_ETF_CANDIDATES)
-        if not s_etf:
-            try:
-                if str(yf.Ticker(sym).fast_info.get("quoteType", "")).upper() == "ETF":
-                    s_etf = True
-            except Exception:
-                pass
-        res = enrich_single_stock(sym, valid_hists.get(sym), s_hk, s_etf, fh_key)
-        if res is not None:
-            res["item_is_hk"] = s_hk
-            res["item_is_etf"] = s_etf
-        return res
-
+            return None
     bundles = []
-    with ThreadPoolExecutor(max_workers=12) as executor:
-        futures = {executor.submit(_enrich_mixed, s): s for s in valid_hists}
-        for future in as_completed(futures):
-            try:
-                r = future.result()
-                if r is not None:
-                    bundles.append(r)
-                else:
-                    failed_symbols.append(futures[future])
-            except Exception:
-                failed_symbols.append(futures[future])
+    with st.spinner(f"正在同步【觀察名單】共 {len(symbols)} 檔跨市場標的..."):
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            futures = {executor.submit(_fetch_and_enrich, s): s for s in symbols}
+            for future in as_completed(futures):
+                sym = futures[future]
+                try:
+                    r = future.result()
+                    if r is not None:
+                        bundles.append(r)
+                    else:
+                        failed_symbols.append(sym)
+                except Exception:
+                    failed_symbols.append(sym)
     return bundles, (us_regime, hk_regime), failed_symbols
 
 
