@@ -1,24 +1,8 @@
-import streamlit as st
-import yfinance as yf
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import json
-from config import DEFAULT_WATCHLIST, US_ETF_CANDIDATES, HK_ETF_CANDIDATES
-from data_fetcher import _HTTP_SESSION, get_market_regime, enrich_single_stock
-
-def get_valid_users():
-    raw = str(st.secrets.get("WATCHLIST_USERS", "admin:123456"))
-    users = {}
-    for pair in raw.split(","):
-        if ":" in pair:
-            u, p = pair.split(":", 1)
-            if u.strip() and p.strip():
-                users[u.strip()] = p.strip()
-    return users
-
 def sync_gist_watchlist(user: str, action: str = "load", new_list: list = None):
     gist_id = str(st.secrets.get("WATCHLIST_GIST_ID", "")).strip()
     token = str(st.secrets.get("GITHUB_API_KEY", "")).strip()
     if not gist_id or not token:
+        st.sidebar.warning("【提示】未設定 WATCHLIST_GIST_ID 或 GITHUB_API_KEY，目前僅本機暫存")
         return None
     gh_sub = "api"
     gh_dom = "github.com"
@@ -27,23 +11,34 @@ def sync_gist_watchlist(user: str, action: str = "load", new_list: list = None):
     try:
         r = _HTTP_SESSION.get(url, headers=headers, timeout=6)
         if r.status_code != 200:
+            st.sidebar.error(f"【雲端錯誤】讀取 Gist 失敗 (HTTP {r.status_code})")
             return None
         files = r.json().get("files", {})
-        content_str = files.get("watchlist.json", {}).get("content", "{}")
+        target_file = "watchlist.json" if "watchlist.json" in files else next(iter(files.keys()), "watchlist.json")
+        content_str = files.get(target_file, {}).get("content", "{}")
         db = json.loads(content_str) if content_str.strip() else {}
         if not isinstance(db, dict):
             db = {}
         if action == "load":
-            return db.get(user, list(DEFAULT_WATCHLIST))
+            if user in db and isinstance(db[user], list):
+                return db[user]
+            cur_local = st.session_state.get("watchlist", list(DEFAULT_WATCHLIST))
+            db[user] = cur_local
+            payload = {"files": {target_file: {"content": json.dumps(db, ensure_ascii=False, indent=2)}}}
+            _HTTP_SESSION.patch(url, headers=headers, json=payload, timeout=6)
+            return cur_local
         elif action == "save" and new_list is not None:
             db[user] = new_list
-            payload = {"files": {"watchlist.json": {"content": json.dumps(db, ensure_ascii=False, indent=2)}}}
-            _HTTP_SESSION.patch(url, headers=headers, json=payload, timeout=6)
+            payload = {"files": {target_file: {"content": json.dumps(db, ensure_ascii=False, indent=2)}}}
+            pr = _HTTP_SESSION.patch(url, headers=headers, json=payload, timeout=6)
+            if pr.status_code != 200:
+                st.sidebar.error(f"【雲端錯誤】寫入 Gist 失敗 (HTTP {pr.status_code})，請確認 Token 含 gist 權限")
+                return None
             return new_list
-    except Exception:
+    except Exception as e:
+        st.sidebar.error(f"【雲端錯誤】Gist 連線異常：{e}")
         return None
     return None
-
 def init_watchlist():
     if "wl_user" not in st.session_state:
         st.session_state["wl_user"] = ""
@@ -54,7 +49,6 @@ def init_watchlist():
             st.session_state["watchlist"] = list(dict.fromkeys(items))
         else:
             st.session_state["watchlist"] = list(DEFAULT_WATCHLIST)
-
 def update_watchlist(symbols, add: bool = True):
     if isinstance(symbols, str):
         symbols = [symbols]
