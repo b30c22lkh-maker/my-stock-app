@@ -136,13 +136,36 @@ else:
         only_beat_spy = st.checkbox("僅顯示「近3個月跑贏大盤」強勢股", value=False)
     min_yield, max_exp_ratio, etf_type_filter = 0.0, 0.0, "全部 ETF"
 if is_watch:
+    with st.container():
+        wl_c1, wl_c2 = st.columns([0.78, 0.22])
+        manual_wl_in = wl_c1.text_input(
+            "手動加入自選代號（支援美股與港股混合輸入，逗號分隔）",
+            placeholder="例如: AAPL, MSFT, 700, 3416, 9988",
+            key="manual_watch_input"
+        )
+        wl_c2.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        if wl_c2.button("[+] 立即加入名單", type="primary", use_container_width=True, key="btn_manual_add"):
+            raw_items = [x.strip() for x in manual_wl_in.split(",") if x.strip()]
+            parsed_syms = []
+            for item in raw_items:
+                clean_s = item.upper()
+                if clean_s.endswith(".HK") or clean_s.isdigit():
+                    norm_hk = normalize_hk_symbol(clean_s)
+                    if norm_hk:
+                        parsed_syms.append(norm_hk)
+                else:
+                    parsed_syms.append(clean_s)
+            if parsed_syms:
+                update_watchlist(parsed_syms, add=True)
+                st.session_state["table_nonce"] = st.session_state.get("table_nonce", 0) + 1
+                st.rerun()
     wl_tuple = tuple(st.session_state.get("watchlist", []))
     if not wl_tuple:
-        st.info("【提示】觀察名單目前為空。請先至美股、港股或 ETF 版面勾選標的並按「[+] 批量加入觀察名單」。")
+        st.info("【提示】觀察名單目前為空。請在上方輸入股票代號加入，或至其他版面勾選加入。")
         st.stop()
     bundles, (us_reg, hk_reg), failed_list = load_watchlist_data(wl_tuple, fh_key)
     if not bundles:
-        st.warning("【注意】觀察名單行情暫時無法取得，請點擊左側「【刷新】強制刷新最新行情」重試。")
+        st.warning("【注意】觀察名單行情暫時無法取得，請確認代號是否正確，或點擊左側「【刷新】強制刷新最新行情」重試。")
         st.stop()
     bench_3m, us_vix, tnx_val, us_50, us_200 = us_reg
     hk_3m, hk_vix, _, hk_50, hk_200 = hk_reg
