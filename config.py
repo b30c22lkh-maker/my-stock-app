@@ -89,4 +89,4 @@ ETF_PRESET_TAGS = {
     '3042.HK': '【現貨BTC】加密貨幣高波動風險',
 }
 
-DEFAULT_WATCHLIST = ["NVDA", "0700.HK", "QQQ", "3416.HK"]
+DEFAULT_WATCHLIST = []
