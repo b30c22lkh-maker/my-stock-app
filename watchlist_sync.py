@@ -1,3 +1,18 @@
+import streamlit as st
+import yfinance as yf
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
+from config import DEFAULT_WATCHLIST, US_ETF_CANDIDATES, HK_ETF_CANDIDATES
+from data_fetcher import _HTTP_SESSION, get_market_regime, enrich_single_stock
+def get_valid_users():
+    raw = str(st.secrets.get("WATCHLIST_USERS", "admin:123456"))
+    users = {}
+    for pair in raw.split(","):
+        if ":" in pair:
+            u, p = pair.split(":", 1)
+            if u.strip() and p.strip():
+                users[u.strip()] = p.strip()
+    return users
 def sync_gist_watchlist(user: str, action: str = "load", new_list: list = None):
     gist_id = str(st.secrets.get("WATCHLIST_GIST_ID", "")).strip()
     token = str(st.secrets.get("GITHUB_API_KEY", "")).strip()
